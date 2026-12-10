@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ClipboardCheck, FileSpreadsheet, ListChecks, MessageSquareQuote } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, FileSpreadsheet, ListChecks, MessageSquareQuote } from 'lucide-react';
 import type {
   AnalysisResult,
   BriefSection,
@@ -59,8 +59,32 @@ export function ReviewScreen({
     setSelectedItemId(itemId);
   };
 
+  const noProjectDetails = analysis.stats.confirmed === 0 && analysis.stats.unclear === 0;
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      {noProjectDetails && (
+        <div
+          role="alert"
+          className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 shadow-sm dark:border-amber-700/80 dark:bg-amber-950/50 dark:text-amber-100"
+        >
+          <AlertTriangle
+            className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400"
+            aria-hidden="true"
+          />
+          <div className="space-y-1">
+            <p className="font-semibold">
+              No project details were found. This may not be a project request. Paste a client
+              message that describes the work to be done.
+            </p>
+            <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
+              All tracked decisions remain listed below as Missing so you can see what is still
+              needed.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Top summary strip */}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="text-sm font-semibold text-slate-900 dark:text-white">

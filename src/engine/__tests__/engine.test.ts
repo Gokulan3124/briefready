@@ -283,4 +283,12 @@ describe('Edge cases & determinism', () => {
       expect(rank[priorities[i]]).toBeGreaterThanOrEqual(rank[priorities[i - 1]]);
     }
   });
+
+  it('produces zero Confirmed and zero Unclear items for non-project text while keeping Missing decisions', () => {
+    const res = analyzeRequest('Hello, hope you are doing well today. Let us catch up on Monday.');
+    expect(res.stats.confirmed).toBe(0);
+    expect(res.stats.unclear).toBe(0);
+    expect(res.stats.missing).toBe(11);
+    expect(res.items.every((item) => item.status === 'missing')).toBe(true);
+  });
 });
