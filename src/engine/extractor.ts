@@ -54,6 +54,10 @@ function checkClauseNegation(
     const matchedStr = prefixMatch[0];
     const leadingSpace = matchedStr.length - matchedStr.trimStart().length;
     newStart = clauseStart + prefixMatch.index + leadingSpace;
+    const trailingWord = /^\s*(?:needed|required)\b/i.exec(after);
+    if (trailingWord) {
+      newEnd = matchEnd + trailingWord[0].length;
+    }
   }
   if (suffixMatch) {
     newEnd = matchEnd + suffixMatch[0].length;

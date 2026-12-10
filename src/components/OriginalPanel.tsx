@@ -120,14 +120,20 @@ export function OriginalPanel({
             return <span key={`${slice.start}-${slice.end}`}>{slice.text}</span>;
           }
 
-          // Prefer active item, otherwise unclear before confirmed so vague words inside deliverable spans stand out
-          const primaryItem =
-            slice.coveringItems.find((it) => it.id === selectedItemId) ??
-            slice.coveringItems.find((it) => it.status === 'unclear') ??
-            slice.coveringItems[0];
+          // Prefer the tightest (most specific) or unclear span on click so inner tokens like "modern"
+          // inside "Build a modern website" remain directly clickable even when the outer card is selected.
+          const clickTargetItem =
+            slice.coveringItems
+              .slice()
+              .sort((a, b) => {
+                if (a.status !== b.status) return a.status === 'unclear' ? -1 : 1;
+                const lenA = (a.end ?? 0) - (a.start ?? 0);
+                const lenB = (b.end ?? 0) - (b.start ?? 0);
+                return lenA - lenB;
+              })[0];
 
           const isSelected = slice.coveringItems.some((it) => it.id === selectedItemId);
-          const isUnclear = primaryItem.status === 'unclear';
+          const isUnclear = clickTargetItem.status === 'unclear';
 
           let refProp: ((el: HTMLButtonElement | null) => void) | undefined;
           if (isSelected && !assignedActiveRef) {
@@ -150,9 +156,9 @@ export function OriginalPanel({
               key={`${slice.start}-${slice.end}`}
               ref={refProp}
               type="button"
-              onClick={() => onSelectItem(primaryItem.id)}
-              title={`${primaryItem.title} (${primaryItem.status})`}
-              aria-label={`Highlight: ${slice.text}. ${primaryItem.title}`}
+              onClick={() => onSelectItem(clickTargetItem.id)}
+              title={`${clickTargetItem.title} (${clickTargetItem.status})`}
+              aria-label={`Highlight: ${slice.text}. ${clickTargetItem.title}`}
               className={`inline cursor-pointer rounded px-0.5 text-left transition focus-visible:outline-2 focus-visible:outline-sky-600 ${colorClass} ${activeRing}`}
             >
               {slice.text}
