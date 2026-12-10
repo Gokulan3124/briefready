@@ -62,7 +62,7 @@ export function ReviewScreen({
   const noProjectDetails = analysis.stats.confirmed === 0 && analysis.stats.unclear === 0;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <div className="w-full">
       {noProjectDetails && (
         <div
           role="alert"
@@ -99,7 +99,7 @@ export function ReviewScreen({
 
       {/* Split layout: Left = Original Request (always visible), Right = Review & Output Tabs */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <OriginalPanel
             originalText={analysis.originalText}
             items={analysis.items}
@@ -108,7 +108,7 @@ export function ReviewScreen({
           />
         </div>
 
-        <div className="lg:col-span-7">
+        <div className="min-w-0 lg:col-span-7">
           <div className="mb-4 flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900">
             <button
               type="button"

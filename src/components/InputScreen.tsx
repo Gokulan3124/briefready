@@ -72,7 +72,7 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
   const remaining = MAX_REQUEST_CHARS - text.length;
 
   return (
-    <section aria-labelledby="input-heading" className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
+    <section aria-labelledby="input-heading" className="w-full py-2 sm:py-4">
       <div className="mb-6 space-y-2">
         <h1
           id="input-heading"
