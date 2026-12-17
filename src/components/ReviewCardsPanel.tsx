@@ -57,7 +57,7 @@ export function ReviewCardsPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(statusKey)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+                className={`min-h-10 rounded-lg px-3 py-2 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
                   active
                     ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
                     : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'

@@ -12,6 +12,7 @@ interface ChecklistTabProps {
   onAdd: (text: string) => void;
   onDelete: (id: string) => void;
   onRestore?: (item: ChecklistItem, index: number) => void;
+  onExportUsed?: () => void;
 }
 
 export function ChecklistTab({
@@ -21,6 +22,7 @@ export function ChecklistTab({
   onAdd,
   onDelete,
   onRestore,
+  onExportUsed,
 }: ChecklistTabProps) {
   const [newText, setNewText] = useState('');
   const [copied, setCopied] = useState(false);
@@ -30,6 +32,7 @@ export function ChecklistTab({
     const ok = await copyToClipboard(formatChecklistForCopy(items));
     if (ok) {
       setCopied(true);
+      onExportUsed?.();
       window.setTimeout(() => setCopied(false), 2500);
     }
   };
@@ -68,7 +71,7 @@ export function ChecklistTab({
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
         >
           {copied ? (
             <>
@@ -113,11 +116,11 @@ export function ChecklistTab({
           value={newText}
           onChange={(e) => setNewText(e.target.value)}
           placeholder="Add a custom deliverable or decision check..."
-          className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="min-h-10 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
         />
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Add</span>
@@ -135,22 +138,24 @@ export function ChecklistTab({
               key={item.id}
               className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
             >
-              <input
-                type="checkbox"
-                checked={item.checked}
-                onChange={() => onToggle(item.id)}
-                aria-label={`Mark "${item.text}" as ${item.checked ? 'incomplete' : 'complete'}`}
-                className="h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-2 focus:ring-sky-500"
-              />
+              <label className="inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800">
+                <input
+                  type="checkbox"
+                  checked={item.checked}
+                  onChange={() => onToggle(item.id)}
+                  aria-label={`Mark "${item.text}" as ${item.checked ? 'incomplete' : 'complete'}`}
+                  className="h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-2 focus:ring-sky-500"
+                />
+              </label>
 
               <input
                 type="text"
                 value={item.text}
                 aria-label="Edit checklist item text"
                 onChange={(e) => onEdit(item.id, e.target.value)}
-                className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm focus:border-sky-400 focus:bg-slate-50 focus:outline-none dark:focus:bg-slate-950 ${
+                className={`min-h-10 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-sm focus:border-sky-400 focus:bg-slate-50 focus:outline-none dark:focus:bg-slate-950 ${
                   item.checked
-                    ? 'text-slate-400 line-through dark:text-slate-500'
+                    ? 'text-slate-500 line-through dark:text-slate-400'
                     : 'text-slate-800 dark:text-slate-100'
                 }`}
               />
@@ -173,7 +178,7 @@ export function ChecklistTab({
                   type="button"
                   onClick={() => handleDelete(item, idx)}
                   aria-label={`Delete checklist item: ${item.text}`}
-                  className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-sky-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>

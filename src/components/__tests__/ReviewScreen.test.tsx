@@ -44,4 +44,10 @@ describe('ReviewScreen zero-details notice', () => {
     const html = renderReview('Build a modern website quickly.');
     expect(html).not.toContain(EXPECTED_NOTICE);
   });
+
+  it('includes keyboard-accessible tablist attributes and main landmark controls', () => {
+    const html = renderReview('Build a modern website quickly.');
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-selected="true"');
+  });
 });

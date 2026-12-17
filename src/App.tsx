@@ -130,6 +130,7 @@ export default function App() {
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiRejectedCount, setAiRejectedCount] = useState<number | null>(null);
   const [reanalysisDiff, setReanalysisDiff] = useState<ReanalysisDiff | null>(null);
+  const [completedExport, setCompletedExport] = useState<boolean>(false);
 
   const sourcesMap = useMemo(() => {
     const map: Record<string, string> = { request: analysis?.originalText ?? inputText };
@@ -217,6 +218,7 @@ export default function App() {
     setAiError(null);
     setAiRejectedCount(null);
     setReanalysisDiff(null);
+    setCompletedExport(false);
     setActiveTab('review');
     setActiveSourceId('request');
     setHasAnalyzed(true);
@@ -247,6 +249,7 @@ export default function App() {
     setAiError(null);
     setAiRejectedCount(null);
     setReanalysisDiff(null);
+    setCompletedExport(false);
     setActiveTab('review');
     setActiveSourceId('request');
   };
@@ -612,7 +615,7 @@ export default function App() {
         onStartOver={handleStartOver}
       />
 
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8">
         {!hasAnalyzed || !analysis ? (
           <InputScreen
             text={inputText}
@@ -639,6 +642,8 @@ export default function App() {
             aiError={aiError}
             aiRejectedCount={aiRejectedCount}
             reanalysisDiff={reanalysisDiff}
+            completedExport={completedExport}
+            onExportUsed={() => setCompletedExport(true)}
             onDismissDiff={() => setReanalysisDiff(null)}
             onGrantAiConsent={handleGrantAiConsent}
             onRunAiExtraction={handleRunAiExtraction}

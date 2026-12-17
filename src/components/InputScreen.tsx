@@ -40,7 +40,7 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
   const handleTextChange = (val: string) => {
     const clipped = val.slice(0, MAX_REQUEST_CHARS);
     onChangeText(clipped);
-    if (errorMsg && clipped.trim().length >= MIN_REQUEST_CHARS) {
+    if (errorMsg && (clipped.trim().length === 0 || clipped.trim().length >= MIN_REQUEST_CHARS)) {
       setErrorMsg(null);
     }
   };
@@ -115,7 +115,7 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
               onClick={() => setSampleMenuOpen((o) => !o)}
               aria-expanded={sampleMenuOpen}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <Sparkles className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
               <span>Try a sample</span>
@@ -126,7 +126,7 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
               <div
                 role="menu"
                 aria-label="Sample client requests"
-                className="absolute right-0 z-20 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-800"
+                className="absolute right-0 z-20 mt-2 w-[min(20rem,calc(100vw-3rem))] rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-800"
               >
                 {SAMPLE_REQUESTS.map((sample) => (
                   <button
@@ -157,7 +157,7 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
           maxLength={MAX_REQUEST_CHARS}
           rows={9}
           placeholder="Paste the client's WhatsApp message, Slack thread, or email here... (e.g. Build a modern website quickly.)"
-          className="w-full resize-y rounded-xl border border-slate-300 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-sky-400 dark:focus:bg-slate-950"
+          className="w-full resize-y rounded-xl border border-slate-300 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-900 placeholder:text-slate-500 focus:border-sky-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus:border-sky-400 dark:focus:bg-slate-950"
         />
 
         {errorMsg && (
@@ -171,17 +171,17 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
         )}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            <span className={remaining < 200 ? 'font-semibold text-amber-600 dark:text-amber-400' : ''}>
+          <div className="text-xs text-slate-600 dark:text-slate-300">
+            <span className={remaining < 200 ? 'font-semibold text-amber-600 dark:text-amber-300' : ''}>
               {text.length.toLocaleString()} / {MAX_REQUEST_CHARS.toLocaleString()} characters
             </span>
-            <span className="mx-2 text-slate-300 dark:text-slate-700">|</span>
-            <span>Runs locally in your browser — no AI, no server</span>
+            <span className="mx-2 text-slate-300 dark:text-slate-600">|</span>
+            <span>Rules run locally in your browser; AI is opt-in</span>
           </div>
 
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
           >
             <span>Analyse request</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

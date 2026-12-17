@@ -13,6 +13,7 @@ interface QuestionsTabProps {
   onDelete: (id: string) => void;
   onAdd: (text: string, priority: Priority) => void;
   onRestore?: (question: QuestionItem, index: number) => void;
+  onExportUsed?: () => void;
 }
 
 const PRIORITY_STYLE = {
@@ -29,6 +30,7 @@ export function QuestionsTab({
   onDelete,
   onAdd,
   onRestore,
+  onExportUsed,
 }: QuestionsTabProps) {
   const [newQuestion, setNewQuestion] = useState('');
   const [newPriority, setNewPriority] = useState<Priority>('P1');
@@ -41,6 +43,7 @@ export function QuestionsTab({
     const ok = await copyToClipboard(formatQuestionsForCopy(questions));
     if (ok) {
       setCopied(true);
+      onExportUsed?.();
       window.setTimeout(() => setCopied(false), 2500);
     }
   };
@@ -75,7 +78,7 @@ export function QuestionsTab({
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+          className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
         >
           {copied ? (
             <>
@@ -120,16 +123,17 @@ export function QuestionsTab({
           value={newQuestion}
           onChange={(e) => setNewQuestion(e.target.value)}
           placeholder="Add your own follow-up question for the client..."
-          className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+          className="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-400"
         />
         <label htmlFor="new-question-priority" className="sr-only">
           Custom question priority
         </label>
         <select
           id="new-question-priority"
+          aria-label="New question priority"
           value={newPriority}
           onChange={(e) => setNewPriority(e.target.value as Priority)}
-          className="rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="min-h-10 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <option value="P1">P1</option>
           <option value="P2">P2</option>
@@ -137,7 +141,7 @@ export function QuestionsTab({
         </select>
         <button
           type="submit"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Add</span>
@@ -172,7 +176,7 @@ export function QuestionsTab({
                         aria-label={`Priority for question ${index + 1}`}
                         value={q.priority}
                         onChange={(e) => onChangePriority(q.id, e.target.value as Priority)}
-                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 ${PRIORITY_STYLE[q.priority]}`}
+                        className={`min-h-10 rounded-full border px-2.5 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500 ${PRIORITY_STYLE[q.priority]}`}
                       >
                         <option value="P1">P1</option>
                         <option value="P2">P2</option>
@@ -204,7 +208,7 @@ export function QuestionsTab({
                       disabled={index === 0}
                       onClick={() => onMove(index, -1)}
                       aria-label={`Move question ${index + 1} up`}
-                      className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800"
                     >
                       <ArrowUp className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -213,7 +217,7 @@ export function QuestionsTab({
                       disabled={index === questions.length - 1}
                       onClick={() => onMove(index, 1)}
                       aria-label={`Move question ${index + 1} down`}
-                      className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-100 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-slate-800"
                     >
                       <ArrowDown className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -221,7 +225,7 @@ export function QuestionsTab({
                       type="button"
                       onClick={() => handleDelete(q, index)}
                       aria-label={`Delete question ${index + 1}`}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-sky-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-sky-600 dark:text-slate-400 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
