@@ -2,105 +2,138 @@
 
 > **"Nothing is confirmed unless the client actually said it."**
 
-BriefReady is a zero-backend, deterministic single-page web application that turns raw, messy client requests (emails, WhatsApp chats, Slack threads) into an evidence-locked project brief, an interactive deliverables & decision checklist, and prioritised follow-up questions.
+BriefReady turns messy client messages (emails, WhatsApp chats, Slack threads) into an **evidence-locked project brief**, a **deliverables & open-decisions checklist**, and **prioritised follow-up questions** — separating what is **Confirmed** (with exact source quotes) from what is **Unclear** or **Missing**.
 
-## What It Does
+- **GitHub Repository**: https://github.com/Gokulan3124/briefready
+- **Live Demo (Vercel)**: Deployed from `main` via Vercel (connect `Gokulan3124/briefready` on Vercel and optionally set `AI_API_KEY` for opt-in AI extraction).
 
-1. **Paste & Analyse**: Paste up to 5,000 characters of a client message (or pick one of 4 built-in samples).
-2. **Evidence-Locked Review**:
-   - **Left panel**: The original request, always visible, with interactive highlighted spans.
-   - **Right panel**: Extracted review cards grouped into *Deliverables*, *Features*, *Constraints*, *Dates*, *Responsibilities*, *Vague wording*, and *Open decisions*, each labelled with both an icon and status text (**Confirmed**, **Unclear**, or **Missing**).
-   - Clicking a card highlights and scrolls to its exact quote in the original message; clicking any highlight selects its card.
-3. **Structured Outputs**:
-   - **Brief**: 7 editable sections filled *only* from Confirmed items. Unresolved fields default to `"To be confirmed"`. User edits are labelled **Added by you** and are never presented as client-confirmed.
-   - **Checklist**: Confirmed deliverables plus open decisions to settle (tick, edit, add, delete).
-   - **Questions**: Prioritised client questions (`P1` scope -> `P2` timeline/budget/content -> `P3` design/tech/revisions), with the top 5 marked **Send first**, plus inline editing, reordering, and deletion.
-4. **One-Click Copy & Local Persistence**: Copy the brief, checklist, or polite numbered client message. Drafts and edits persist in `localStorage` (`try/catch` guarded), with an in-page **Start over** confirmation.
+---
 
-## How to Run
+## Screenshots
+
+- *Placeholder — Input Screen (`docs/screenshots/input-screen.png`)*
+- *Placeholder — Split Review & Evidence Highlights (`docs/screenshots/review-screen.png`)*
+- *Placeholder — Client Reply Loop & Conflict Resolution (`docs/screenshots/reply-proposals.png`)*
+- *Placeholder — Editable Brief, Checklist & Questions (`docs/screenshots/brief-export.png`)*
+
+---
+
+## Key Features
+
+- **Rule-Based Extraction Engine (Browser-Only Default)**: Deterministic TypeScript engine extracts deliverables, features, negations (`"Not required: ..."`), constraints (tech, budget, page counts), dates (explicit vs relative/urgency), responsibilities, vague wording, and two-quote contradictions.
+- **Evidence Lock Across All Sources**: Every `Confirmed` or `Unclear` item carries exact `(start, end)` character offsets verified against its source (`request` or `reply-N`). Mismatches are automatically downgraded and flagged — unverified quotes can never become `Confirmed` or enter exports.
+- **Client Reply Loop & Conflict Detection**: Paste follow-up client replies (`Reply 1`, `Reply 2`, ...), review queued proposals (`Approve`, `Reject`, `Approve all`), resolve contradictions (`Keep existing` vs `Use client reply`), and browse an immutable **Version History** timeline with read-only brief snapshots.
+- **Opt-In AI Extraction (`/api/extract`)**: Explicit one-time consent sends request text to a Vercel serverless function protected by rate limiting, a 15-second timeout, zero text logging, and prompt-injection delimiters. Client-side Evidence Lock discards any hallucinated AI quote (`"N AI suggestions rejected: not found in the text"`).
+- **Edit & Re-analyse with Reconciliation**: Edit the original request and re-analyse without losing user-edited brief sections, checklist ticks, custom items, or questions. Sees a `"What changed"` summary and `"Source changed"` alerts.
+- **Copy & File Export**: One-click copy for Brief, Checklist, and polite numbered Questions, plus client-side downloads for `briefready-brief-YYYY-MM-DD.md` and `briefready-brief-YYYY-MM-DD.pdf`.
+- **Reliability & Accessibility**: React `ErrorBoundary`, `try/catch`-guarded `localStorage` persistence, undo for deletions, in-page `"Start over"` confirmation, visible step indicator, light/dark theme, and icon + text status badges.
+
+---
+
+## Getting Started
 
 ### Prerequisites
 - Node.js 20+ and npm 10+
 
-### Local Development
+### Clone, Install & Run
 ```bash
+git clone https://github.com/Gokulan3124/briefready.git
+cd briefready
 npm install
 npm run dev
 ```
 
-### Run Tests
+### Run Tests & Production Build
 ```bash
 npm test
-```
-
-### Production Build
-```bash
 npm run build
 npm run preview
 ```
 
+---
+
+## Environment Variables (Optional AI Extraction)
+
+Copy `.env.example` to `.env` (for Vercel dev / server environments — **never commit `.env`**):
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `AI_API_KEY` | Optional | *(unset)* | API key for Gemini or OpenAI-compatible provider used by `/api/extract`. Without it, BriefReady runs 100% locally with deterministic rules and shows a friendly notice if AI is clicked. |
+| `AI_MODEL` | Optional | `gemini-2.5-flash` | Model ID used by `/api/extract`. |
+| `AI_API_URL` | Optional | *(auto)* | Custom OpenAI-compatible chat completions endpoint URL (if not using Gemini). |
+
+---
+
 ## Architecture Diagram
 
 ```
-+-------------------------------------------------------------------+
-|                        Browser SPA (React)                        |
-|                                                                   |
-|  +---------------+        +------------------------------------+  |
-|  |  InputScreen  | -----> |  src/engine/analyzeRequest(text)   |  |
-|  | (5,000 chars) |        +------------------------------------+  |
-|  +---------------+          |                                     |
-|                             v                                     |
-|  +-------------------------------------------------------------+  |
-|  | 1. segmenter.ts    -> Sentences & clauses w/ exact offsets  |  |
-|  | 2. extractor.ts    -> Deliverables, features, negations,    |  |
-|  |                       constraints, dates, vague terms,      |  |
-|  |                       responsibilities & contradictions     |  |
-|  | 3. validator.ts    -> EVIDENCE LOCK:                        |  |
-|  |                       request.slice(start, end) === quote   |  |
-|  | 4. decisions.ts    -> 11-point decision status evaluation   |  |
-|  | 5. questions.ts    -> Deterministic P1 -> P2 -> P3 queue    |  |
-|  | 6. briefBuilder.ts -> Brief & Checklist ("To be confirmed") |  |
-|  +-------------------------------------------------------------+  |
-|                             |                                     |
-|                             v                                     |
-|  +-------------------------------------------------------------+  |
-|  | ReviewScreen (Split Layout + LocalStorage Persistence)      |  |
-|  |  Left: OriginalPanel       Right: Review | Brief | Check | Q|  |
-|  +-------------------------------------------------------------+  |
-+-------------------------------------------------------------------+
++------------------------------------------------------------------------+
+|                         Browser SPA (React 19)                         |
+|                                                                        |
+|  InputScreen ---> analyzeRequest(text)                                 |
+|                     |                                                  |
+|                     +--> segmenter.ts (sentences/clauses w/ offsets)   |
+|                     +--> extractor.ts (rules, negations, conflicts)    |
+|                     +--> validator.ts (EVIDENCE LOCK: slice === quote) |
+|                     +--> decisions.ts (11-point decision status)       |
+|                     +--> briefBuilder.ts & questions.ts                |
+|                                                                        |
+|  ReviewScreen                                                          |
+|   +-- Left: OriginalPanel (Request / Reply tabs, Edit & Re-analyse)    |
+|   +-- Right: Review | Changes (Replies & AI) | Brief | Checklist |     |
+|              Questions | History (Version Snapshots)                   |
+|   +-- Exports: Copy (Brief/Checklist/Questions) + .md & .pdf downloads |
++------------------------------------------------------------------------+
+                                | (Opt-in with consent)
+                                v
++------------------------------------------------------------------------+
+|                 Vercel Serverless Function (/api/extract)              |
+|  - 5,000 char validation, 10 req/min/IP rate limit, 15s timeout        |
+|  - Zero request logging, <UNTRUSTED_CLIENT_TEXT> injection guard       |
+|  - Returns JSON -> Client Evidence Lock discards non-verbatim quotes   |
++------------------------------------------------------------------------+
 ```
+
+For full data-model and security details, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TESTING.md](docs/TESTING.md).
+
+---
 
 ## How the Evidence Lock Works
 
-Every extracted `Confirmed` or `Unclear` item must carry `quote`, `start`, and `end` character offsets pointing directly into the unmodified original request string (`Item` model: `{ id, category, status, title, quote?, start?, end?, reason, source }`).
+1. Every rule-extracted item, reply proposal, and AI suggestion must carry a verbatim `quote` and exact `(start, end)` character offsets into its source (`originalText` or a specific `reply.text`).
+2. `validateEvidence()` checks `sourceText.slice(start, end) === quote` (and `secondaryQuote` for two-phrase contradictions).
+3. Any rule item failing validation is downgraded to `Unclear` and flagged; any AI suggestion whose quote is not found verbatim via `indexOf` is **discarded** before reaching the UI.
+4. Before generating `.md` or `.pdf` exports, `buildMarkdownPackage()` re-runs `validateAllEvidence()` and excludes unverified items.
 
-Before any item reaches the UI or the Brief builder, `validateEvidence()` in `src/engine/validator.ts` verifies:
-1. `start` and `end` are valid integers within `[0, originalText.length]` with `start < end`.
-2. `originalText.slice(start, end) === quote` (including `secondaryQuote` for two-quote contradictions).
-3. `Missing` items carry no quote or offsets.
-
-If any check fails (for example, a tampered quote or mismatched offset), the item is automatically **downgraded to `Unclear`** and flagged with an evidence-lock warning — it can **never** be shown as `Confirmed`.
-
-## Design Decisions
-
-- **Pure, Deterministic Engine (`src/engine/`)**: Zero DOM or React dependencies, zero network calls, zero LLM calls. The same input always produces the exact same output and is fast to unit test in Vitest.
-- **Extendable Dictionaries (`src/engine/dictionaries.ts`)**: Deliverables, features, tech stacks, and vague terms live in declarative arrays so new domains can be added without rewriting extraction logic.
-- **Clause-Scoped Negation**: Sentences are split into clauses before checking negation prefixes/suffixes (`"no login needed"`, `"don't need payments"`), preventing a negation in one clause from accidentally cancelling a positive feature in the next clause.
-- **No Colour-Only Statuses**: Every status badge pairs an icon with explicit text (`Confirmed`, `Unclear`, `Missing`, `Added by you`).
-
-## Known Limitations
-
-- **English-language rules**: Dictionaries and regex patterns target English client requests (plus Indian Rupee `₹` / `Rs` / `INR`, USD `$`, EUR `€`, GBP `£` currency formats).
-- **Rule-based nuance**: Idiomatic phrasing, sarcasm, or domain-specific deliverables outside `src/engine/dictionaries.ts` may fall back to Missing/Open decisions rather than being auto-extracted.
-- **Browser-local drafts**: Drafts are stored in `localStorage` on the current device/browser only, with no server sync.
+---
 
 ## AI and Tools Disclosure
 
-- **Coding Agent**: This project was built with the **Antigravity AI coding agent** (Gemini).
-- **Libraries & Tooling**:
-  - React 19 & React DOM
-  - TypeScript 5
-  - Vite 7
-  - Tailwind CSS 4 (`@tailwindcss/vite`)
-  - Lucide React (icons)
-  - Vitest 3 (unit testing)
+- **Coding Agent**: Built with the **Antigravity AI coding agent** (Gemini).
+- **Opt-In Runtime AI Extraction**: `/api/extract` supports Google Gemini (`gemini-2.5-flash` default) or OpenAI-compatible models via `AI_API_KEY` / `AI_MODEL` / `AI_API_URL`, strictly behind user consent and the client-side Evidence Lock.
+- **Libraries**:
+  - `react` & `react-dom` (19.3.1)
+  - `typescript` (5.9.3)
+  - `vite` (7.3.8)
+  - `tailwindcss` & `@tailwindcss/vite` (4.3.5)
+  - `lucide-react` (0.511.0)
+  - `jspdf` (client-side PDF generation)
+  - `vitest` (3.2.7)
+
+---
+
+## Known Limitations
+
+- **English-focused extraction rules**: Regex/dictionaries target English client requests (plus `₹`, `Rs`, `INR`, `USD`, `$`, `€`, `£` currency formats).
+- **In-memory serverless rate limit**: `/api/extract` rate limiting is per serverless instance; multi-region traffic across cold starts does not share rate buckets without an external store.
+- **Browser-local persistence**: Drafts, replies, and version history live in `localStorage` on the current browser with no cloud sync.
+- **Single-span overlapping quote note**: In `"Build a modern website quickly."`, the confirmed `Website` quote (`"Build a modern website"`) spans `"modern"`, while `"modern"` is independently flagged as `Unclear` (with `OriginalPanel` prioritizing the `Unclear` highlight on the overlapping `"modern"` token).
+
+---
+
+## Roadmap
+
+- Multi-language rule packs (Spanish, French, Hindi transliterated client chats)
+- Custom workspace dictionary editor (add agency-specific deliverables/platforms)
+- Side-by-side diff view between two version snapshots
+- Optional team share links via encrypted URL fragments (zero backend)
