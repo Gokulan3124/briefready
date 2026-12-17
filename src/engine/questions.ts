@@ -70,6 +70,7 @@ export function generateQuestions(items: Item[], decisions: DecisionItem[]): Que
       reason: item.reason,
       source: 'request',
       relatedItemId: item.id,
+      decisionKey: item.decisionKey,
       quote: item.quote,
     });
   }
@@ -87,6 +88,7 @@ export function generateQuestions(items: Item[], decisions: DecisionItem[]): Que
       reason: dec.reason,
       source: 'request',
       relatedItemId: `dec-${dec.key}`,
+      decisionKey: dec.key,
       quote: dec.quote,
     });
   }

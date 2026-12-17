@@ -57,5 +57,7 @@ export function analyzeRequest(rawText: string): AnalysisResult {
 
 export * from './types';
 export { segmentText } from './segmenter';
-export { validateEvidence, validateAllEvidence } from './validator';
-export { TO_BE_CONFIRMED } from './briefBuilder';
+export { validateEvidence, validateAllEvidence, findExactQuoteOffsets } from './validator';
+export { TO_BE_CONFIRMED, buildBrief, buildChecklist } from './briefBuilder';
+export { evaluateDecisions } from './decisions';
+export { generateQuestions } from './questions';

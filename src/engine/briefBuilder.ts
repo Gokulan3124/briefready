@@ -116,8 +116,9 @@ export function buildChecklist(items: Item[], decisions: DecisionItem[]): Checkl
       checked: false,
       kind: 'deliverable',
       status: 'confirmed',
-      source: 'request',
+      source: d.source,
       quote: d.quote,
+      decisionKey: d.decisionKey,
     });
   }
 
@@ -131,6 +132,7 @@ export function buildChecklist(items: Item[], decisions: DecisionItem[]): Checkl
       status: dec.status,
       source: 'request',
       quote: dec.quote,
+      decisionKey: dec.key,
     });
   }
 
