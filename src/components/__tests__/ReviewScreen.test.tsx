@@ -50,4 +50,28 @@ describe('ReviewScreen zero-details notice', () => {
     expect(html).toContain('role="tablist"');
     expect(html).toContain('aria-selected="true"');
   });
+
+  it('shows the 30-second AI loading banner and disables the AI button while waiting', () => {
+    const analysis = analyzeRequest('Build a modern website quickly.');
+    const html = renderToStaticMarkup(
+      <ReviewScreen
+        analysis={analysis}
+        brief={analysis.brief}
+        checklist={analysis.checklist}
+        questions={analysis.questions}
+        aiLoading={true}
+        onChangeBriefSection={noop}
+        onToggleChecklist={noop}
+        onEditChecklist={noop}
+        onAddChecklist={noop}
+        onDeleteChecklist={noop}
+        onEditQuestion={noop}
+        onMoveQuestion={noop}
+        onDeleteQuestion={noop}
+        onAddQuestion={noop}
+      />,
+    );
+    expect(html).toContain('Asking AI, this can take up to 30 seconds');
+    expect(html).toContain('disabled=""');
+  });
 });

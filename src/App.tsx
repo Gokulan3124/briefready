@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/Header';
 import { InputScreen } from './components/InputScreen';
 import { ReviewScreen } from './components/ReviewScreen';
-import { processAiResponse } from './engine/aiExtractor';
+import { fetchAiExtractionWithRetry, processAiResponse } from './engine/aiExtractor';
 import { analyzeRequest, findExactQuoteOffsets } from './engine/analyze';
 import { reconcileReanalysis } from './engine/reconcile';
 import {
@@ -489,40 +489,19 @@ export default function App() {
     setAiError(null);
 
     try {
-      const resp = await fetch('/api/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: textToSend }),
-      });
-
-      const payload = (await resp.json().catch(() => null)) as
-        | { error?: string; items?: unknown[] }
-        | null;
-
-      if (!resp.ok) {
-        setAiError(
-          payload?.error ??
-            `AI extraction failed (HTTP ${resp.status}). Rules-based analysis remains active.`,
-        );
+      const res = await fetchAiExtractionWithRetry(textToSend);
+      if (!res.ok) {
+        setAiError(res.error);
         return;
       }
 
-      if (!payload || !Array.isArray(payload.items)) {
-        setAiError('AI endpoint returned malformed JSON. Rules-based results were kept untouched.');
-        return;
-      }
-
-      const processed = processAiResponse(payload, textToSend, 'request', items);
+      const processed = processAiResponse(res.payload, textToSend, 'request', items);
       setAiRejectedCount(processed.rejectedCount);
       setAiSuggestions((prev) => {
         const existingIds = new Set(prev.map((p) => p.id));
         const fresh = processed.suggestions.filter((s) => !existingIds.has(s.id));
         return [...prev, ...fresh];
       });
-    } catch {
-      setAiError(
-        'Could not reach /api/extract (network error or offline). Rules-based extraction remains active.',
-      );
     } finally {
       setAiLoading(false);
     }

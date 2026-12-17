@@ -7,6 +7,7 @@ import {
   GitPullRequestDraft,
   History,
   ListChecks,
+  Loader2,
   MessageSquareQuote,
   Sparkles,
   X,
@@ -313,12 +314,32 @@ export function ReviewScreen({
           type="button"
           disabled={aiLoading}
           onClick={handleClickImproveWithAi}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-900 transition hover:bg-violet-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-violet-600 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-900/50"
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-900 transition hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-violet-600 dark:border-violet-700 dark:bg-violet-950/50 dark:text-violet-200 dark:hover:bg-violet-900/50"
         >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{aiLoading ? 'Analysing with AI...' : 'Improve with AI'}</span>
+          {aiLoading ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              <span>Asking AI...</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Improve with AI</span>
+            </>
+          )}
         </button>
       </div>
+
+      {aiLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2.5 rounded-xl border border-violet-300 bg-violet-50/80 px-4 py-3 text-xs font-medium text-violet-950 dark:border-violet-700 dark:bg-violet-950/40 dark:text-violet-100"
+        >
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-violet-700 dark:text-violet-300" aria-hidden="true" />
+          <span>Asking AI, this can take up to 30 seconds</span>
+        </div>
+      )}
 
       {/* One-time AI Consent Box */}
       {showAiConsentPrompt && (

@@ -19,13 +19,13 @@ npm run build
 ## Automated Test Suite Summary
 
 - **Total test files**: `4`
-- **Total automated tests**: `40` (all passing via Vitest)
+- **Total automated tests**: `42` (all passing via Vitest)
 
 | File | Tests | Coverage |
 |---|---|---|
 | `src/engine/__tests__/engine.test.ts` | 20 | `segmentText` offsets, `"Build a modern website quickly."` acceptance test, Samples B/C/D, negations, contradictions, dates, vague terms, tampered-quote Evidence Lock rejection, empty & 5,000+ char inputs, `P1->P2->P3` ordering, zero-details non-project text |
-| `src/engine/__tests__/round3.test.ts` | 15 | Client reply matching & approval, `SAMPLE_CLIENT_REPLY` resolve & conflict verification, conflict detection (deadline/budget/pages/platform/feature negation), reversible proposal/conflict decisions, multi-source Evidence Lock, immutable version snapshots, AI response validation & hallucination rejection, mocked `/api/extract` (valid, missing key `503`, prompt injection, API down `502`, timeout `504`, length `400`, rate limit `429`), edit & re-analyse reconciliation (preserving approved replies, refreshing pending conflicts, `Source changed`), Oxford-comma page lists / existing logo / audience / deduplicated features, Markdown & PDF exports (WinAnsi `₹` -> `INR` & unverified quote stripping), corrupted/old `localStorage` drafts, emoji/Unicode safety |
-| `src/components/__tests__/ReviewScreen.test.tsx` | 3 | Zero-details banner visibility, preserved Missing list, tablist accessibility attributes |
+| `src/engine/__tests__/round3.test.ts` | 16 | Client reply matching & approval, `SAMPLE_CLIENT_REPLY` resolve & conflict verification, conflict detection (deadline/budget/pages/platform/feature negation), reversible proposal/conflict decisions, multi-source Evidence Lock, immutable version snapshots, AI response validation & hallucination rejection, mocked `/api/extract` (valid + thinkingBudget=0/maxOutputTokens=1024, missing key `503`, prompt injection, API down `502`, 25s timeout `504`, automatic retry-once on timeout, length `400`, rate limit `429`), edit & re-analyse reconciliation (preserving approved replies, refreshing pending conflicts, `Source changed`), Oxford-comma page lists / existing logo / audience / deduplicated features, Markdown & PDF exports (WinAnsi `₹` -> `INR` & unverified quote stripping), corrupted/old `localStorage` drafts, emoji/Unicode safety |
+| `src/components/__tests__/ReviewScreen.test.tsx` | 4 | Zero-details banner visibility, preserved Missing list, tablist accessibility attributes, AI 30-second loading banner & disabled button state |
 | `src/components/__tests__/ErrorBoundary.test.tsx` | 2 | Normal child rendering and friendly error recovery UI |
 
 ---

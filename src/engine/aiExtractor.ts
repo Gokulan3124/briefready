@@ -180,6 +180,77 @@ export function processAiResponse(
   return { suggestions, rejectedCount, skippedDuplicates };
 }
 
+export const AI_TIMEOUT_FRIENDLY_MESSAGE =
+  'The AI service is taking too long. Your rules-based results are unchanged. Try again.';
+
+export type AiFetchResult =
+  | { ok: true; payload: { items: unknown[]; model?: string } }
+  | { ok: false; error: string };
+
+/**
+ * Calls /api/extract and retries automatically once on timeout (HTTP 504 or AbortError).
+ * Returns a friendly error message if both attempts time out or fail.
+ */
+export async function fetchAiExtractionWithRetry(
+  text: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<AiFetchResult> {
+  const maxAttempts = 2;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const resp = await fetchFn('/api/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+
+      const payload = (await resp.json().catch(() => null)) as
+        | { error?: string; items?: unknown[]; model?: string }
+        | null;
+
+      if (resp.status === 504) {
+        if (attempt < maxAttempts) {
+          continue;
+        }
+        return { ok: false, error: AI_TIMEOUT_FRIENDLY_MESSAGE };
+      }
+
+      if (!resp.ok) {
+        return {
+          ok: false,
+          error:
+            payload?.error ??
+            `AI extraction failed (HTTP ${resp.status}). Rules-based analysis remains active.`,
+        };
+      }
+
+      if (!payload || !Array.isArray(payload.items)) {
+        return {
+          ok: false,
+          error: 'AI endpoint returned malformed JSON. Rules-based results were kept untouched.',
+        };
+      }
+
+      return { ok: true, payload: { items: payload.items, model: payload.model } };
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        if (attempt < maxAttempts) {
+          continue;
+        }
+        return { ok: false, error: AI_TIMEOUT_FRIENDLY_MESSAGE };
+      }
+      return {
+        ok: false,
+        error:
+          'Could not reach /api/extract (network error or offline). Rules-based extraction remains active.',
+      };
+    }
+  }
+
+  return { ok: false, error: AI_TIMEOUT_FRIENDLY_MESSAGE };
+}
+
 export function acceptAiSuggestion(params: {
   suggestion: AiSuggestion;
   items: Item[];

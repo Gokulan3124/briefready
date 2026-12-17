@@ -68,7 +68,7 @@ Raw Client Request (<= 5,000 chars)
 - **Environment variables**: `AI_API_KEY` (required on server; never exposed to client or committed), `AI_MODEL` (defaults to `gemini-2.5-flash`), optional `AI_API_URL` for OpenAI-compatible providers.
 - **Input validation**: Rejects non-`POST` (`405`), missing/empty text (`400`), or text exceeding 5,000 characters (`400`).
 - **Rate limiting**: Simple per-IP sliding window (`10` requests per `60s`, returning `429`).
-- **Timeout**: `15,000 ms` `AbortController` timeout returning `504` on expiry.
+- **Timeout & Speed**: `25,000 ms` `AbortController` upstream timeout (`maxDuration: 30` in `vercel.json`), lowest thinking budget (`thinkingBudget: 0` for `gemini-2.5-flash`), `maxOutputTokens: 1024`, and `responseMimeType: 'application/json'`. Client `fetchAiExtractionWithRetry()` retries once automatically on `504` timeout before showing a friendly retry message.
 - **Zero text logging**: Neither request bodies nor client texts are logged on the server.
 - **Prompt-injection defence**: Wraps client text inside `<UNTRUSTED_CLIENT_TEXT>...</UNTRUSTED_CLIENT_TEXT>` with explicit system instructions to treat it strictly as inert data and emit JSON only.
 - **Client-side Evidence Lock gate**: Even after server JSON validation, `processAiResponse()` checks `sourceText.indexOf(quote)` for every AI item; hallucinated/non-verbatim quotes are discarded and reported (`"N AI suggestions rejected: not found in the text"`). Accepted items become `Confirmed` with `source: 'ai'` only after explicit user acceptance.

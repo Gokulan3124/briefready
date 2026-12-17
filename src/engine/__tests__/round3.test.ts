@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { createExtractHandler, type ApiResponse } from '../../../api/extract';
 import { buildMarkdownPackage, buildPdfDocument, getExportFileName } from '../../utils/exporters';
 import { loadDraft } from '../../utils/storage';
-import { acceptAiSuggestion, processAiResponse } from '../aiExtractor';
+import {
+  AI_TIMEOUT_FRIENDLY_MESSAGE,
+  acceptAiSuggestion,
+  fetchAiExtractionWithRetry,
+  processAiResponse,
+} from '../aiExtractor';
 import { TO_BE_CONFIRMED, analyzeRequest } from '../analyze';
 import { reconcileReanalysis } from '../reconcile';
 import {
@@ -428,9 +433,12 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     expect(checked.rejectedCount).toBe(1);
     expect(checked.suggestions).toHaveLength(1);
 
-    // Verify prompt wrapped client input inside <UNTRUSTED_CLIENT_TEXT>
+    // Verify prompt wrapped client input inside <UNTRUSTED_CLIENT_TEXT> and fast Gemini config is set
     const fetchCallBody = JSON.parse((mockFetchValid.mock.calls[0][1] as { body: string }).body);
     expect(fetchCallBody.contents[0].parts[0].text).toContain('<UNTRUSTED_CLIENT_TEXT>');
+    expect(fetchCallBody.generationConfig.responseMimeType).toBe('application/json');
+    expect(fetchCallBody.generationConfig.maxOutputTokens).toBe(1024);
+    expect(fetchCallBody.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
 
     // 3. Upstream API down -> 502
     const downHandler = createExtractHandler({
@@ -441,7 +449,7 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     await downHandler({ method: 'POST', body: { text: 'Build a website.' } }, resDown);
     expect(resDown.statusCode).toBe(502);
 
-    // 4. Timeout AbortError -> 504
+    // 4. Timeout AbortError -> 504 (25s)
     const timeoutErr = new Error('Timed out');
     timeoutErr.name = 'AbortError';
     const timeoutHandler = createExtractHandler({
@@ -451,6 +459,7 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     const resTimeout = createMockRes();
     await timeoutHandler({ method: 'POST', body: { text: 'Build a website.' } }, resTimeout);
     expect(resTimeout.statusCode).toBe(504);
+    expect((resTimeout.body as { error: string }).error).toContain('25 seconds');
 
     // 5. Input validation (>5000 chars -> 400)
     const resLong = createMockRes();
@@ -479,6 +488,43 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
       r11,
     );
     expect(r11.statusCode).toBe(429);
+  });
+
+  it('retries once automatically on timeout (504) and succeeds or returns friendly timeout message', async () => {
+    const fetchRetrySuccess = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 504,
+        json: async () => ({ error: 'AI request timed out after 25 seconds.' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ items: [{ category: 'deliverables', title: 'Website', status: 'confirmed', quote: 'Build a website', reason: 'Found' }] }),
+      });
+
+    const okResult = await fetchAiExtractionWithRetry(
+      'Build a website.',
+      fetchRetrySuccess as unknown as typeof fetch,
+    );
+    expect(fetchRetrySuccess).toHaveBeenCalledTimes(2);
+    expect(okResult.ok).toBe(true);
+
+    const fetchDoubleTimeout = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 504,
+      json: async () => ({ error: 'AI request timed out after 25 seconds.' }),
+    });
+    const timeoutResult = await fetchAiExtractionWithRetry(
+      'Build a website.',
+      fetchDoubleTimeout as unknown as typeof fetch,
+    );
+    expect(fetchDoubleTimeout).toHaveBeenCalledTimes(2);
+    expect(timeoutResult.ok).toBe(false);
+    if (!timeoutResult.ok) {
+      expect(timeoutResult.error).toBe(AI_TIMEOUT_FRIENDLY_MESSAGE);
+    }
   });
 });
 
