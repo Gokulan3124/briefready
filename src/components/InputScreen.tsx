@@ -126,7 +126,7 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
               <div
                 role="menu"
                 aria-label="Sample client requests"
-                className="absolute right-0 z-20 mt-2 w-[min(20rem,calc(100vw-3rem))] rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-800"
+                className="absolute right-0 z-20 mt-2 w-[min(20rem,calc(100vw-4.5rem))] rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-800"
               >
                 {SAMPLE_REQUESTS.map((sample) => (
                   <button

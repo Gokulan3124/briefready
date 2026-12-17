@@ -595,6 +595,29 @@ describe('Improvement 3: Edit & Re-analyse Reconciliation + Markdown/PDF Exports
     expect(
       afterReanalyse.checklist.find((c) => c.decisionKey === 'budget')?.resolvedByReply,
     ).toBe(true);
+
+    // Refreshing proposals on re-analyse updates pending conflict quotes to the edited request text
+    const conflictReq = 'Build a 5-page website.';
+    const conflictBase = analyzeRequest(conflictReq);
+    const conflictReply: ClientReply = {
+      id: 'reply-c',
+      label: 'Reply 1',
+      text: 'Make it 8 pages instead.',
+      createdAt: '2026-12-17T10:45:00.000Z',
+    };
+    const initialProps = analyseClientReply(conflictReply, conflictBase.items, conflictBase.decisions, {
+      request: conflictReq,
+    }).proposals;
+    expect(initialProps[0].existingQuote).toBe('5-page');
+
+    const editedConflictBase = analyzeRequest('Build a 6-page website.');
+    const refreshedProps = analyseClientReply(
+      conflictReply,
+      editedConflictBase.items,
+      editedConflictBase.decisions,
+      { request: 'Build a 6-page website.' },
+    ).proposals;
+    expect(refreshedProps[0].existingQuote).toBe('6-page');
   });
 
   it('builds Markdown and PDF exports with "To be confirmed", replies, and never includes unverified quotes', () => {

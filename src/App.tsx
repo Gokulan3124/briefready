@@ -583,9 +583,29 @@ export default function App() {
       .filter((s): s is AiSuggestion => s !== null);
 
     const nextSourcesMap = { ...sourcesMap, request: newText };
+
+    // Refresh proposals against the re-analysed base request while preserving prior user resolutions
+    const prevResolutionBySig = new Map(
+      proposals.map((p) => [`${p.replyId}::${p.decisionKey ?? p.category}::${p.quote}`, p.resolution]),
+    );
+    const refreshedProposals: ProposedChange[] = [];
+    for (const r of replies) {
+      const { proposals: replyProps } = analyseClientReply(
+        r,
+        reconciled.analysis.items,
+        reconciled.analysis.decisions,
+        nextSourcesMap,
+      );
+      for (const rp of replyProps) {
+        const sig = `${rp.replyId}::${rp.decisionKey ?? rp.category}::${rp.quote}`;
+        const prevRes = prevResolutionBySig.get(sig);
+        refreshedProposals.push(prevRes ? { ...rp, resolution: prevRes } : rp);
+      }
+    }
+
     const merged = recomputeStateFromResolutions({
       baseAnalysis: reconciled.analysis,
-      proposals,
+      proposals: refreshedProposals,
       aiSuggestions: validAiSuggestions,
       currentBrief: reconciled.brief,
       currentChecklist: reconciled.checklist,
@@ -595,6 +615,7 @@ export default function App() {
 
     setInputText(newText);
     setAnalysis(reconciled.analysis);
+    setProposals(refreshedProposals);
     setAiSuggestions(validAiSuggestions);
     setItems(merged.items);
     setDecisions(merged.decisions);
