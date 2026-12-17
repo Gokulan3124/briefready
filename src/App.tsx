@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/Header';
 import { InputScreen } from './components/InputScreen';
 import { ReviewScreen } from './components/ReviewScreen';
-import { fetchAiExtractionWithRetry, processAiResponse } from './engine/aiExtractor';
+import {
+  AI_EMPTY_RESULT_MESSAGE,
+  fetchAiExtractionWithRetry,
+  processAiResponse,
+} from './engine/aiExtractor';
 import { analyzeRequest, findExactQuoteOffsets } from './engine/analyze';
 import { reconcileReanalysis } from './engine/reconcile';
 import {
@@ -128,6 +132,7 @@ export default function App() {
   const [aiConsent, setAiConsent] = useState<boolean>(() => loadAiConsent());
   const [aiLoading, setAiLoading] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
   const [aiRejectedCount, setAiRejectedCount] = useState<number | null>(null);
   const [reanalysisDiff, setReanalysisDiff] = useState<ReanalysisDiff | null>(null);
   const [completedExport, setCompletedExport] = useState<boolean>(false);
@@ -216,6 +221,7 @@ export default function App() {
     setProposals([]);
     setAiSuggestions([]);
     setAiError(null);
+    setAiNotice(null);
     setAiRejectedCount(null);
     setReanalysisDiff(null);
     setCompletedExport(false);
@@ -247,6 +253,7 @@ export default function App() {
     setVersions([]);
     setAiSuggestions([]);
     setAiError(null);
+    setAiNotice(null);
     setAiRejectedCount(null);
     setReanalysisDiff(null);
     setCompletedExport(false);
@@ -487,6 +494,7 @@ export default function App() {
 
     setAiLoading(true);
     setAiError(null);
+    setAiNotice(null);
 
     try {
       const res = await fetchAiExtractionWithRetry(textToSend);
@@ -497,6 +505,11 @@ export default function App() {
 
       const processed = processAiResponse(res.payload, textToSend, 'request', items);
       setAiRejectedCount(processed.rejectedCount);
+      if (processed.emptyResult) {
+        setAiNotice(AI_EMPTY_RESULT_MESSAGE);
+      } else if (processed.suggestions.length === 0 && processed.skippedDuplicates > 0) {
+        setAiNotice(AI_EMPTY_RESULT_MESSAGE);
+      }
       setAiSuggestions((prev) => {
         const existingIds = new Set(prev.map((p) => p.id));
         const fresh = processed.suggestions.filter((s) => !existingIds.has(s.id));
@@ -640,6 +653,7 @@ export default function App() {
             aiConsent={aiConsent}
             aiLoading={aiLoading}
             aiError={aiError}
+            aiNotice={aiNotice}
             aiRejectedCount={aiRejectedCount}
             reanalysisDiff={reanalysisDiff}
             completedExport={completedExport}

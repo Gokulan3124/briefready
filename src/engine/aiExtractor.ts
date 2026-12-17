@@ -14,9 +14,15 @@ import { findExactQuoteOffsets, validateAllEvidence, validateEvidence } from './
 export interface RawAiItem {
   category?: unknown;
   title?: unknown;
+  label?: unknown;
+  name?: unknown;
   status?: unknown;
   quote?: unknown;
+  evidence?: unknown;
+  text?: unknown;
   reason?: unknown;
+  explanation?: unknown;
+  note?: unknown;
   decisionKey?: unknown;
 }
 
@@ -29,6 +35,34 @@ const VALID_CATEGORIES = new Set<Category>([
   'vague',
   'open_decisions',
 ]);
+
+const CATEGORY_ALIASES: Record<string, Category> = {
+  deliverable: 'deliverables',
+  deliverables: 'deliverables',
+  feature: 'features',
+  features: 'features',
+  constraint: 'constraints',
+  constraints: 'constraints',
+  budget: 'constraints',
+  platform: 'constraints',
+  technology: 'constraints',
+  date: 'dates',
+  dates: 'dates',
+  timeline: 'dates',
+  deadline: 'dates',
+  deadlines: 'dates',
+  responsibility: 'responsibilities',
+  responsibilities: 'responsibilities',
+  vague: 'vague',
+  'vague wording': 'vague',
+  vague_wording: 'vague',
+  ambiguity: 'vague',
+  open_decision: 'open_decisions',
+  'open decision': 'open_decisions',
+  open_decisions: 'open_decisions',
+  'open decisions': 'open_decisions',
+  missing: 'open_decisions',
+};
 
 const VALID_DECISION_KEYS = new Set<DecisionKey>([
   'purpose_goal',
@@ -48,6 +82,87 @@ function normalizeText(s: string): string {
   return s.toLowerCase().replace(/[^\w]+/g, ' ').trim();
 }
 
+function normalizeCategory(raw: unknown): Category {
+  if (typeof raw !== 'string') return 'open_decisions';
+  const lower = raw.trim().toLowerCase();
+  if (VALID_CATEGORIES.has(lower as Category)) return lower as Category;
+  return CATEGORY_ALIASES[lower] ?? 'open_decisions';
+}
+
+function normalizeStatus(raw: unknown): 'confirmed' | 'unclear' {
+  if (typeof raw !== 'string') return 'confirmed';
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'unclear' || lower === 'vague' || lower === 'ambiguous') {
+    return 'unclear';
+  }
+  return 'confirmed';
+}
+
+function firstNonEmptyString(...values: unknown[]): string {
+  for (const val of values) {
+    if (typeof val === 'string' && val.trim().length > 0) {
+      return val;
+    }
+  }
+  return '';
+}
+
+function parseTolerantJsonString(rawText: string): unknown {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstObj = cleaned.indexOf('{');
+    const lastObj = cleaned.lastIndexOf('}');
+    const firstArr = cleaned.indexOf('[');
+    const lastArr = cleaned.lastIndexOf(']');
+
+    const candidates: string[] = [];
+    if (firstObj !== -1 && lastObj > firstObj) {
+      candidates.push(cleaned.slice(firstObj, lastObj + 1));
+    }
+    if (firstArr !== -1 && lastArr > firstArr) {
+      candidates.push(cleaned.slice(firstArr, lastArr + 1));
+    }
+    candidates.sort((a, b) => cleaned.indexOf(a) - cleaned.indexOf(b));
+
+    for (const candidate of candidates) {
+      try {
+        return JSON.parse(candidate);
+      } catch {
+        // continue
+      }
+    }
+    throw new Error(AI_BAD_FORMAT_FRIENDLY_MESSAGE);
+  }
+}
+
+export function unwrapAiItemsArray(payload: unknown): unknown[] | null {
+  let parsed = payload;
+  if (typeof payload === 'string') {
+    parsed = parseTolerantJsonString(payload);
+  }
+
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+  if (!parsed || typeof parsed !== 'object') {
+    return null;
+  }
+  const obj = parsed as Record<string, unknown>;
+  for (const key of ['items', 'suggestions', 'results', 'findings']) {
+    if (Array.isArray(obj[key])) {
+      return obj[key] as unknown[];
+    }
+  }
+  return null;
+}
+
 function isDuplicateOfExisting(
   candidate: { category: Category; title: string; quote: string },
   existingItems: Item[],
@@ -59,7 +174,13 @@ function isDuplicateOfExisting(
     const sameCategory = it.category === candidate.category;
     const existingQuote = normalizeText(it.quote ?? '');
     const existingTitle = normalizeText(it.title);
-    if (sameCategory && existingQuote && (existingQuote === normQuote || existingQuote.includes(normQuote) || normQuote.includes(existingQuote))) {
+    if (
+      sameCategory &&
+      existingQuote &&
+      (existingQuote === normQuote ||
+        existingQuote.includes(normQuote) ||
+        normQuote.includes(existingQuote))
+    ) {
       return true;
     }
     if (sameCategory && existingTitle === normTitle) {
@@ -73,13 +194,14 @@ export interface AiProcessingResult {
   suggestions: AiSuggestion[];
   rejectedCount: number;
   skippedDuplicates: number;
+  emptyResult: boolean;
 }
 
 /**
- * Parses raw AI JSON response safely and runs every candidate through the
- * Evidence Lock: quote must exist verbatim in sourceText with valid offsets,
- * otherwise it is DISCARDED and counted in rejectedCount.
- * Duplicates of already extracted items are skipped.
+ * Parses raw AI JSON response tolerantly (bare arrays, fenced JSON, prose around JSON,
+ * alternate keys items/suggestions/results/findings, alternate field names quote/evidence/text)
+ * and runs every candidate through the strict Evidence Lock: quote must exist verbatim in
+ * sourceText with valid offsets, otherwise it is DISCARDED and counted in rejectedCount.
  */
 export function processAiResponse(
   rawPayload: unknown,
@@ -87,39 +209,36 @@ export function processAiResponse(
   sourceId: string,
   existingItems: Item[],
 ): AiProcessingResult {
-  let parsedObj: unknown = rawPayload;
-  if (typeof rawPayload === 'string') {
-    const cleaned = rawPayload
-      .trim()
-      .replace(/^```(?:json)?\s*/i, '')
-      .replace(/\s*```$/i, '');
-    parsedObj = JSON.parse(cleaned);
+  const rawItems = unwrapAiItemsArray(rawPayload);
+  if (!rawItems) {
+    throw new Error(AI_BAD_FORMAT_FRIENDLY_MESSAGE);
   }
 
-  if (!parsedObj || typeof parsedObj !== 'object' || !Array.isArray((parsedObj as { items?: unknown }).items)) {
-    throw new Error('Invalid AI response format: expected JSON object with an "items" array.');
+  if (rawItems.length === 0) {
+    return {
+      suggestions: [],
+      rejectedCount: 0,
+      skippedDuplicates: 0,
+      emptyResult: true,
+    };
   }
 
-  const rawItems = (parsedObj as { items: RawAiItem[] }).items;
   const suggestions: AiSuggestion[] = [];
   let rejectedCount = 0;
   let skippedDuplicates = 0;
 
-  rawItems.forEach((raw, idx) => {
+  (rawItems as RawAiItem[]).forEach((raw, idx) => {
     if (!raw || typeof raw !== 'object') {
       rejectedCount++;
       return;
     }
 
-    const category = typeof raw.category === 'string' && VALID_CATEGORIES.has(raw.category as Category)
-      ? (raw.category as Category)
-      : 'open_decisions';
-    const title = typeof raw.title === 'string' ? raw.title.trim() : '';
-    const quote = typeof raw.quote === 'string' ? raw.quote : '';
-    const reason = typeof raw.reason === 'string' && raw.reason.trim().length > 0
-      ? raw.reason.trim()
-      : 'Suggested by AI assistant.';
-    const status: 'confirmed' | 'unclear' = raw.status === 'unclear' ? 'unclear' : 'confirmed';
+    const category = normalizeCategory(raw.category);
+    const title = firstNonEmptyString(raw.title, raw.label, raw.name).trim();
+    const quote = firstNonEmptyString(raw.quote, raw.evidence, raw.text);
+    const reasonText = firstNonEmptyString(raw.reason, raw.explanation, raw.note).trim();
+    const reason = reasonText.length > 0 ? reasonText : 'Suggested by AI assistant.';
+    const status = normalizeStatus(raw.status);
     const decisionKey =
       typeof raw.decisionKey === 'string' && VALID_DECISION_KEYS.has(raw.decisionKey as DecisionKey)
         ? (raw.decisionKey as DecisionKey)
@@ -130,8 +249,10 @@ export function processAiResponse(
       return;
     }
 
-    // EVIDENCE LOCK: exact match inside sourceText
-    const span = findExactQuoteOffsets(quote, sourceText);
+    // EVIDENCE LOCK: exact match inside sourceText (also try trimmed quote if padded)
+    const span =
+      findExactQuoteOffsets(quote, sourceText) ??
+      findExactQuoteOffsets(quote.trim(), sourceText);
     if (!span) {
       rejectedCount++;
       return;
@@ -177,19 +298,28 @@ export function processAiResponse(
     });
   });
 
-  return { suggestions, rejectedCount, skippedDuplicates };
+  return {
+    suggestions,
+    rejectedCount,
+    skippedDuplicates,
+    emptyResult: suggestions.length === 0 && rejectedCount === 0 && skippedDuplicates === 0,
+  };
 }
 
 export const AI_TIMEOUT_FRIENDLY_MESSAGE =
   'The AI service is taking too long. Your rules-based results are unchanged. Try again.';
+export const AI_BAD_FORMAT_FRIENDLY_MESSAGE =
+  'The AI replied in an unexpected format. Your rules-based results are unchanged. Try again.';
+export const AI_EMPTY_RESULT_MESSAGE =
+  'AI reviewed the request and found no extra suggestions beyond your rules-based brief.';
 
 export type AiFetchResult =
-  | { ok: true; payload: { items: unknown[]; model?: string } }
+  | { ok: true; payload: unknown }
   | { ok: false; error: string };
 
 /**
- * Calls /api/extract and retries automatically once on timeout (HTTP 504 or AbortError).
- * Returns a friendly error message if both attempts time out or fail.
+ * Calls /api/extract and retries automatically once on timeout (504/AbortError)
+ * or unexpected format (AI_BAD_FORMAT / malformed JSON).
  */
 export async function fetchAiExtractionWithRetry(
   text: string,
@@ -205,39 +335,53 @@ export async function fetchAiExtractionWithRetry(
         body: JSON.stringify({ text }),
       });
 
-      const payload = (await resp.json().catch(() => null)) as
-        | { error?: string; items?: unknown[]; model?: string }
-        | null;
+      const rawBody = await resp.text().catch(() => '');
+      let payload: Record<string, unknown> | unknown[] | null = null;
+      if (rawBody) {
+        try {
+          payload = parseTolerantJsonString(rawBody) as Record<string, unknown> | unknown[];
+        } catch {
+          payload = null;
+        }
+      }
 
       if (resp.status === 504) {
-        if (attempt < maxAttempts) {
-          continue;
-        }
+        if (attempt < maxAttempts) continue;
         return { ok: false, error: AI_TIMEOUT_FRIENDLY_MESSAGE };
+      }
+
+      const payloadObj =
+        payload && !Array.isArray(payload) && typeof payload === 'object' ? payload : null;
+
+      if (
+        !resp.ok &&
+        (payloadObj?.code === 'AI_BAD_FORMAT' ||
+          (resp.status === 502 &&
+            typeof payloadObj?.error === 'string' &&
+            payloadObj.error.toLowerCase().includes('format')))
+      ) {
+        if (attempt < maxAttempts) continue;
+        return { ok: false, error: AI_BAD_FORMAT_FRIENDLY_MESSAGE };
       }
 
       if (!resp.ok) {
         return {
           ok: false,
           error:
-            payload?.error ??
+            (typeof payloadObj?.error === 'string' && payloadObj.error) ||
             `AI extraction failed (HTTP ${resp.status}). Rules-based analysis remains active.`,
         };
       }
 
-      if (!payload || !Array.isArray(payload.items)) {
-        return {
-          ok: false,
-          error: 'AI endpoint returned malformed JSON. Rules-based results were kept untouched.',
-        };
+      if (!payload || unwrapAiItemsArray(payload) === null) {
+        if (attempt < maxAttempts) continue;
+        return { ok: false, error: AI_BAD_FORMAT_FRIENDLY_MESSAGE };
       }
 
-      return { ok: true, payload: { items: payload.items, model: payload.model } };
+      return { ok: true, payload };
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
-        if (attempt < maxAttempts) {
-          continue;
-        }
+        if (attempt < maxAttempts) continue;
         return { ok: false, error: AI_TIMEOUT_FRIENDLY_MESSAGE };
       }
       return {
@@ -286,7 +430,10 @@ export function acceptAiSuggestion(params: {
   if (suggestion.decisionKey) {
     nextItems = nextItems.filter(
       (it) =>
-        !((it.status === 'missing' || it.status === 'unclear') && it.decisionKey === suggestion.decisionKey),
+        !(
+          (it.status === 'missing' || it.status === 'unclear') &&
+          it.decisionKey === suggestion.decisionKey
+        ),
     );
   }
   nextItems.push(acceptedItem);
@@ -324,7 +471,11 @@ export function acceptAiSuggestion(params: {
   });
 
   const nextChecklist = checklist.map((chk) => {
-    if (suggestion.decisionKey && chk.decisionKey === suggestion.decisionKey && chk.kind === 'decision') {
+    if (
+      suggestion.decisionKey &&
+      chk.decisionKey === suggestion.decisionKey &&
+      chk.kind === 'decision'
+    ) {
       return {
         ...chk,
         checked: true,

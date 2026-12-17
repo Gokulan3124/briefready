@@ -59,6 +59,7 @@ interface ReviewScreenProps {
   aiConsent?: boolean;
   aiLoading?: boolean;
   aiError?: string | null;
+  aiNotice?: string | null;
   aiRejectedCount?: number | null;
   reanalysisDiff?: ReanalysisDiff | null;
   completedExport?: boolean;
@@ -104,6 +105,7 @@ export function ReviewScreen({
   aiConsent = false,
   aiLoading = false,
   aiError = null,
+  aiNotice = null,
   aiRejectedCount = null,
   reanalysisDiff = null,
   completedExport = false,
@@ -384,6 +386,16 @@ export function ReviewScreen({
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{aiError}</span>
+        </div>
+      )}
+
+      {aiNotice && !aiError && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+        >
+          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+          <span>{aiNotice}</span>
         </div>
       )}
 

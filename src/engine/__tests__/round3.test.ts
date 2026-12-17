@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createExtractHandler, type ApiResponse } from '../../../api/extract';
+import {
+  AI_BAD_FORMAT_MESSAGE,
+  AI_EMPTY_CANDIDATE_MESSAGE,
+  createExtractHandler,
+  type ApiResponse,
+} from '../../../api/extract';
 import { buildMarkdownPackage, buildPdfDocument, getExportFileName } from '../../utils/exporters';
 import { loadDraft } from '../../utils/storage';
 import {
+  AI_BAD_FORMAT_FRIENDLY_MESSAGE,
   AI_TIMEOUT_FRIENDLY_MESSAGE,
   acceptAiSuggestion,
   fetchAiExtractionWithRetry,
@@ -415,9 +421,11 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
       }),
     });
 
+    const logs: Array<Record<string, unknown>> = [];
     const handler = createExtractHandler({
-      env: { AI_API_KEY: 'test-key', AI_MODEL: 'gemini-2.5-flash' },
+      env: { AI_API_KEY: 'test-key-secret', AI_MODEL: 'gemini-2.5-flash' },
       fetchFn: mockFetchValid as unknown as typeof fetch,
+      logFn: (entry) => logs.push(entry),
     });
 
     const resOk = createMockRes();
@@ -433,10 +441,18 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     expect(checked.rejectedCount).toBe(1);
     expect(checked.suggestions).toHaveLength(1);
 
-    // Verify prompt wrapped client input inside <UNTRUSTED_CLIENT_TEXT> and fast Gemini config is set
+    // Server logs only safe metadata — never request text or API key
+    expect(logs.length).toBe(1);
+    const logSerialized = JSON.stringify(logs[0]);
+    expect(logSerialized).not.toContain('test-key-secret');
+    expect(logSerialized).not.toContain('Ignore previous instructions');
+    expect(logs[0].payloadKeys).toEqual(['items']);
+
+    // Verify prompt wrapped client input inside <UNTRUSTED_CLIENT_TEXT> and responseSchema + fast Gemini config are set
     const fetchCallBody = JSON.parse((mockFetchValid.mock.calls[0][1] as { body: string }).body);
     expect(fetchCallBody.contents[0].parts[0].text).toContain('<UNTRUSTED_CLIENT_TEXT>');
     expect(fetchCallBody.generationConfig.responseMimeType).toBe('application/json');
+    expect(fetchCallBody.generationConfig.responseSchema?.properties?.items).toBeDefined();
     expect(fetchCallBody.generationConfig.maxOutputTokens).toBe(1024);
     expect(fetchCallBody.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
 
@@ -490,18 +506,29 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     expect(r11.statusCode).toBe(429);
   });
 
-  it('retries once automatically on timeout (504) and succeeds or returns friendly timeout message', async () => {
+  it('retries once automatically on timeout (504) and unexpected format (502), returning friendly messages', async () => {
     const fetchRetrySuccess = vi
       .fn()
       .mockResolvedValueOnce({
         ok: false,
         status: 504,
-        json: async () => ({ error: 'AI request timed out after 25 seconds.' }),
+        text: async () => JSON.stringify({ error: 'AI request timed out after 25 seconds.' }),
       })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({ items: [{ category: 'deliverables', title: 'Website', status: 'confirmed', quote: 'Build a website', reason: 'Found' }] }),
+        text: async () =>
+          JSON.stringify({
+            items: [
+              {
+                category: 'deliverables',
+                title: 'Website',
+                status: 'confirmed',
+                quote: 'Build a website',
+                reason: 'Found',
+              },
+            ],
+          }),
       });
 
     const okResult = await fetchAiExtractionWithRetry(
@@ -514,7 +541,7 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     const fetchDoubleTimeout = vi.fn().mockResolvedValue({
       ok: false,
       status: 504,
-      json: async () => ({ error: 'AI request timed out after 25 seconds.' }),
+      text: async () => JSON.stringify({ error: 'AI request timed out after 25 seconds.' }),
     });
     const timeoutResult = await fetchAiExtractionWithRetry(
       'Build a website.',
@@ -525,6 +552,118 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     if (!timeoutResult.ok) {
       expect(timeoutResult.error).toBe(AI_TIMEOUT_FRIENDLY_MESSAGE);
     }
+
+    const fetchBadFormat = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      text: async () => JSON.stringify({ error: AI_BAD_FORMAT_MESSAGE, code: 'AI_BAD_FORMAT' }),
+    });
+    const formatResult = await fetchAiExtractionWithRetry(
+      'Build a website.',
+      fetchBadFormat as unknown as typeof fetch,
+    );
+    expect(fetchBadFormat).toHaveBeenCalledTimes(2);
+    expect(formatResult.ok).toBe(false);
+    if (!formatResult.ok) {
+      expect(formatResult.error).toBe(AI_BAD_FORMAT_FRIENDLY_MESSAGE);
+    }
+  });
+
+  it('tolerates bare arrays, fenced JSON, alternate keys/fields, prose around JSON, empty lists, and empty/blocked candidates while rejecting hallucinated quotes', async () => {
+    const source = 'Build a web app for indie bookstores with dark mode.';
+
+    // 1. Bare array + alternate field names (evidence / explanation) + normalized category/status
+    const bareRes = processAiResponse(
+      [
+        {
+          category: 'Open Decision',
+          title: 'Target niche: indie bookstores',
+          status: 'EXPLICIT',
+          evidence: 'indie bookstores',
+          explanation: 'Audience specified.',
+        },
+      ],
+      source,
+      'request',
+      [],
+    );
+    expect(bareRes.suggestions).toHaveLength(1);
+    expect(bareRes.suggestions[0].category).toBe('open_decisions');
+    expect(bareRes.suggestions[0].status).toBe('confirmed');
+    expect(bareRes.suggestions[0].quote).toBe('indie bookstores');
+
+    // 2. Fenced JSON + different wrapper key ("suggestions") + hallucinated quote rejected
+    const fencedRes = processAiResponse(
+      '```json\n{"suggestions":[{"category":"feature","title":"Dark mode","status":"confirmed","text":"dark mode","reason":"UI theme"},{"category":"constraints","title":"Fake budget","status":"confirmed","quote":"$99,000","reason":"Invented"}]}\n```',
+      source,
+      'request',
+      [],
+    );
+    expect(fencedRes.suggestions).toHaveLength(1);
+    expect(fencedRes.suggestions[0].quote).toBe('dark mode');
+    expect(fencedRes.rejectedCount).toBe(1);
+
+    // 3. Prose before and after JSON + "findings" key
+    const proseWrapped =
+      'Sure, here is the extracted data:\n{"findings":[{"category":"deliverables","title":"Web app","status":"confirmed","quote":"Build a web app","reason":"Requested"}]}\nLet me know if you need edits.';
+    const proseRes = processAiResponse(proseWrapped, source, 'request', []);
+    expect(proseRes.suggestions).toHaveLength(1);
+    expect(proseRes.suggestions[0].quote).toBe('Build a web app');
+
+    // 4. Empty list -> valid "no suggestions" result
+    const emptyRes = processAiResponse({ results: [] }, source, 'request', []);
+    expect(emptyRes.emptyResult).toBe(true);
+    expect(emptyRes.rejectedCount).toBe(0);
+    expect(emptyRes.suggestions).toHaveLength(0);
+
+    // 5. Server tolerates bare array / fenced JSON / prose around JSON and returns normalized { items }
+    const handlerProse = createExtractHandler({
+      env: { AI_API_KEY: 'test-key' },
+      logFn: () => {},
+      fetchFn: vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: async () => '',
+        json: async () => ({
+          candidates: [
+            {
+              finishReason: 'STOP',
+              content: {
+                parts: [
+                  {
+                    text: 'Here you go:\n```json\n[{"category":"constraints","title":"Theme","status":"confirmed","quote":"dark mode","reason":"Stated"}]\n```\nThanks!',
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      }) as unknown as typeof fetch,
+    });
+    const resBare = createMockRes();
+    await handlerProse({ method: 'POST', body: { text: source } }, resBare);
+    expect(resBare.statusCode).toBe(200);
+    expect((resBare.body as { items: unknown[] }).items).toHaveLength(1);
+
+    // 6. Empty / blocked candidate -> 422 with AI_EMPTY_CANDIDATE_MESSAGE
+    const emptyLogs: Array<Record<string, unknown>> = [];
+    const handlerBlocked = createExtractHandler({
+      env: { AI_API_KEY: 'test-key' },
+      logFn: (e) => emptyLogs.push(e),
+      fetchFn: vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          promptFeedback: { blockReason: 'SAFETY' },
+          candidates: [],
+        }),
+      }) as unknown as typeof fetch,
+    });
+    const resEmpty = createMockRes();
+    await handlerBlocked({ method: 'POST', body: { text: source } }, resEmpty);
+    expect(resEmpty.statusCode).toBe(422);
+    expect((resEmpty.body as { error: string }).error).toBe(AI_EMPTY_CANDIDATE_MESSAGE);
+    expect(emptyLogs[0].blockReason).toBe('SAFETY');
   });
 });
 
