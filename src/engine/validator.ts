@@ -18,9 +18,63 @@ function isValidSpan(
   return sourceText.slice(start, end) === quote;
 }
 
+function normalizeChar(ch: string): string {
+  if (ch === '\u2018' || ch === '\u2019' || ch === '\u02BC') return "'";
+  if (ch === '\u201C' || ch === '\u201D') return '"';
+  if (ch === '\u2013' || ch === '\u2014') return '-';
+  return ch.toLowerCase();
+}
+
+function normalizeForQuoteMatch(input: string): {
+  norm: string;
+  origStart: number[];
+  origEnd: number[];
+} {
+  const chars: string[] = [];
+  const origStart: number[] = [];
+  const origEnd: number[] = [];
+  let inWhitespace = true; // skip leading whitespace
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (/\s/.test(ch)) {
+      if (!inWhitespace) {
+        chars.push(' ');
+        origStart.push(i);
+        origEnd.push(i + 1);
+        inWhitespace = true;
+      } else if (chars.length > 0 && chars[chars.length - 1] === ' ') {
+        origEnd[origEnd.length - 1] = i + 1;
+      }
+      continue;
+    }
+
+    inWhitespace = false;
+    chars.push(normalizeChar(ch));
+    origStart.push(i);
+    origEnd.push(i + 1);
+  }
+
+  // Strip trailing single space if present
+  if (chars.length > 0 && chars[chars.length - 1] === ' ') {
+    chars.pop();
+    origStart.pop();
+    origEnd.pop();
+  }
+
+  return {
+    norm: chars.join(''),
+    origStart,
+    origEnd,
+  };
+}
+
 /**
  * Finds exact substring offsets for a candidate quote (used by AI suggestion validation).
- * Returns null if the quote does not appear verbatim in sourceText.
+ * Matches strictly on original text first; if not found, falls back to whitespace-normalised,
+ * curly/straight-quote normalised, and case-insensitive matching that maps back to the
+ * exact original span and offsets in sourceText (so the displayed quote is always original text).
+ * Returns null if no match exists.
  */
 export function findExactQuoteOffsets(
   quote: string,
@@ -29,15 +83,40 @@ export function findExactQuoteOffsets(
   if (typeof quote !== 'string' || quote.length === 0 || !sourceText) {
     return null;
   }
-  const start = sourceText.indexOf(quote);
-  if (start === -1) {
+
+  // 1. Exact match on original text
+  const exactStart = sourceText.indexOf(quote);
+  if (exactStart !== -1) {
+    const exactEnd = exactStart + quote.length;
+    if (sourceText.slice(exactStart, exactEnd) === quote) {
+      return { start: exactStart, end: exactEnd, quote };
+    }
+  }
+
+  // 2. Fallback: whitespace-normalised, curly-quote-normalised, case-insensitive match
+  const { norm: normQuote } = normalizeForQuoteMatch(quote);
+  if (normQuote.length === 0) {
     return null;
   }
-  const end = start + quote.length;
-  if (sourceText.slice(start, end) !== quote) {
+
+  const { norm: normSource, origStart, origEnd } = normalizeForQuoteMatch(sourceText);
+  const matchIdx = normSource.indexOf(normQuote);
+  if (matchIdx === -1) {
     return null;
   }
-  return { start, end, quote };
+
+  const start = origStart[matchIdx];
+  const end = origEnd[matchIdx + normQuote.length - 1];
+  if (typeof start !== 'number' || typeof end !== 'number' || start >= end) {
+    return null;
+  }
+
+  const originalQuote = sourceText.slice(start, end);
+  if (!originalQuote) {
+    return null;
+  }
+
+  return { start, end, quote: originalQuote };
 }
 
 /**

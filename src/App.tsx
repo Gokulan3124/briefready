@@ -3,7 +3,6 @@ import { Header } from './components/Header';
 import { InputScreen } from './components/InputScreen';
 import { ReviewScreen } from './components/ReviewScreen';
 import {
-  AI_EMPTY_RESULT_MESSAGE,
   fetchAiExtractionWithRetry,
   processAiResponse,
 } from './engine/aiExtractor';
@@ -508,11 +507,7 @@ export default function App() {
 
       const processed = processAiResponse(res.payload, textToSend, 'request', items);
       setAiRejectedCount(processed.rejectedCount);
-      if (processed.emptyResult) {
-        setAiNotice(AI_EMPTY_RESULT_MESSAGE);
-      } else if (processed.suggestions.length === 0 && processed.skippedDuplicates > 0) {
-        setAiNotice(AI_EMPTY_RESULT_MESSAGE);
-      }
+      setAiNotice(processed.diagnostics.summaryText);
       setAiSuggestions((prev) => {
         const existingIds = new Set(prev.map((p) => p.id));
         const fresh = processed.suggestions.filter((s) => !existingIds.has(s.id));

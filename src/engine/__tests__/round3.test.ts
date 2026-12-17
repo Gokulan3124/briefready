@@ -453,7 +453,7 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     expect(fetchCallBody.contents[0].parts[0].text).toContain('<UNTRUSTED_CLIENT_TEXT>');
     expect(fetchCallBody.generationConfig.responseMimeType).toBe('application/json');
     expect(fetchCallBody.generationConfig.responseSchema?.properties?.items).toBeDefined();
-    expect(fetchCallBody.generationConfig.maxOutputTokens).toBe(1024);
+    expect(fetchCallBody.generationConfig.maxOutputTokens).toBe(2048);
     expect(fetchCallBody.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
 
     // 3. Upstream API down -> 502
@@ -760,9 +760,78 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
       'by Friday',
     ]);
     expect(processed.suggestions.find((s) => s.quote === 'by Friday')?.status).toBe('unclear');
+    expect(processed.diagnostics.summaryText).toBe(
+      'AI returned 4 items: 0 duplicates skipped, 0 rejected, 4 shown.',
+    );
     for (const s of processed.suggestions) {
       expect(bakeryText.slice(s.start, s.end)).toBe(s.quote);
     }
+  });
+
+  it('normalizes extra whitespace, curly quotes, and case back to exact original spans while tracking duplicates and rejected hallucinations', () => {
+    const sourceWithApostrophe =
+      "Hi, we run a small bakery in Coimbatore. We want people to be able to order cakes from their 'phone' and pay by UPI. Also a gallery of our wedding cakes would be nice, and we want customers to leave reviews. Send me the plan by Friday.";
+    const base = analyzeRequest(sourceWithApostrophe);
+
+    const modelPayload = {
+      items: [
+        // Valid quote with extra spaces, newline, curly quotes, and uppercase — must map back to exact original text
+        {
+          category: 'features',
+          title: 'Online ordering',
+          status: 'confirmed',
+          quote: 'Order cakes   from\ntheir \u2018phone\u2019',
+          reason: 'Mobile ordering.',
+        },
+        // Longer span containing "UPI" — must NOT be falsely skipped as duplicate of "pay by UPI"
+        {
+          category: 'features',
+          title: 'Phone ordering + UPI flow',
+          status: 'confirmed',
+          quote: "order cakes from their 'phone' and pay by UPI",
+          reason: 'Combined flow.',
+        },
+        // Exact duplicate of rule-found "UPI" in same category ('features') -> skipped
+        {
+          category: 'features',
+          title: 'UPI payments',
+          status: 'confirmed',
+          quote: 'UPI',
+          reason: 'Already found by rules.',
+        },
+        // Hallucinated quote -> rejected
+        {
+          category: 'constraints',
+          title: 'Flutter mobile app',
+          status: 'confirmed',
+          quote: 'Build a native Flutter app',
+          reason: 'Invented.',
+        },
+        // Valid relative deadline with altered casing
+        {
+          category: 'dates',
+          title: 'Relative deadline: by Friday',
+          status: 'unclear',
+          quote: 'By friday',
+          reason: 'Relative weekday.',
+        },
+      ],
+    };
+
+    const processed = processAiResponse(modelPayload, sourceWithApostrophe, 'request', base.items);
+    expect(processed.skippedDuplicates).toBe(1);
+    expect(processed.rejectedCount).toBe(1);
+    expect(processed.suggestions).toHaveLength(3);
+
+    // Displayed quote MUST be exact original text (straight apostrophes, original spacing/casing)
+    expect(processed.suggestions[0].quote).toBe("order cakes from their 'phone'");
+    expect(
+      sourceWithApostrophe.slice(processed.suggestions[0].start, processed.suggestions[0].end),
+    ).toBe("order cakes from their 'phone'");
+    expect(processed.suggestions[2].quote).toBe('by Friday');
+    expect(processed.diagnostics.summaryText).toBe(
+      'AI returned 5 items: 1 duplicate skipped, 1 rejected (quote not found), 3 shown.',
+    );
   });
 });
 

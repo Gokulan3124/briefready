@@ -392,10 +392,21 @@ export function ReviewScreen({
       {aiNotice && !aiError && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-4 py-3 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
-          <span>{aiNotice}</span>
+          <div className="flex items-start gap-2.5">
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+            <span>{aiNotice}</span>
+          </div>
+          {pendingAiCount > 0 && activeTab !== 'changes' && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('changes')}
+              className="font-semibold text-violet-700 underline dark:text-violet-300"
+            >
+              Review {pendingAiCount} suggestion{pendingAiCount === 1 ? '' : 's'}
+            </button>
+          )}
         </div>
       )}
 

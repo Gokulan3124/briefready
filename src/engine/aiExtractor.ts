@@ -164,30 +164,36 @@ export function unwrapAiItemsArray(payload: unknown): unknown[] | null {
 }
 
 function isDuplicateOfExisting(
-  candidate: { category: Category; title: string; quote: string },
+  candidate: { category: Category; quote: string; start: number; end: number },
   existingItems: Item[],
 ): boolean {
   const normQuote = normalizeText(candidate.quote);
-  const normTitle = normalizeText(candidate.title);
   return existingItems.some((it) => {
     if (it.status === 'missing') return false;
-    const sameCategory = it.category === candidate.category;
+    if (it.category !== candidate.category) return false;
     const existingQuote = normalizeText(it.quote ?? '');
-    const existingTitle = normalizeText(it.title);
-    if (
-      sameCategory &&
-      existingQuote &&
-      (existingQuote === normQuote ||
-        existingQuote.includes(normQuote) ||
-        normQuote.includes(existingQuote))
-    ) {
+    if (existingQuote && existingQuote === normQuote) {
       return true;
     }
-    if (sameCategory && existingTitle === normTitle) {
-      return true;
+    if (typeof it.start === 'number' && typeof it.end === 'number') {
+      const overlap = Math.min(it.end, candidate.end) - Math.max(it.start, candidate.start);
+      const maxLen = Math.max(it.end - it.start, candidate.end - candidate.start);
+      if (overlap > 0 && maxLen > 0 && overlap >= maxLen * 0.8) {
+        return true;
+      }
     }
     return false;
   });
+}
+
+export interface AiDiagnostics {
+  rawCount: number;
+  parsedCount: number;
+  skippedDuplicates: number;
+  rejectedCount: number;
+  rejectedReasons: string[];
+  shownCount: number;
+  summaryText: string;
 }
 
 export interface AiProcessingResult {
@@ -195,13 +201,24 @@ export interface AiProcessingResult {
   rejectedCount: number;
   skippedDuplicates: number;
   emptyResult: boolean;
+  diagnostics: AiDiagnostics;
+}
+
+function buildDiagnosticsSummary(d: Omit<AiDiagnostics, 'summaryText'>): string {
+  const itemWord = d.rawCount === 1 ? 'item' : 'items';
+  const dupWord = d.skippedDuplicates === 1 ? 'duplicate' : 'duplicates';
+  const reasonNote =
+    d.rejectedCount > 0 && d.rejectedReasons.length > 0
+      ? ` (${d.rejectedReasons.join(', ')})`
+      : '';
+  return `AI returned ${d.rawCount} ${itemWord}: ${d.skippedDuplicates} ${dupWord} skipped, ${d.rejectedCount} rejected${reasonNote}, ${d.shownCount} shown.`;
 }
 
 /**
  * Parses raw AI JSON response tolerantly (bare arrays, fenced JSON, prose around JSON,
  * alternate keys items/suggestions/results/findings, alternate field names quote/evidence/text)
- * and runs every candidate through the strict Evidence Lock: quote must exist verbatim in
- * sourceText with valid offsets, otherwise it is DISCARDED and counted in rejectedCount.
+ * and runs every candidate through the Evidence Lock: exact match on original first,
+ * falling back to whitespace/curly-quote/case-insensitive match mapped back to original offsets.
  */
 export function processAiResponse(
   rawPayload: unknown,
@@ -209,29 +226,49 @@ export function processAiResponse(
   sourceId: string,
   existingItems: Item[],
 ): AiProcessingResult {
+  const serverDiag =
+    rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload)
+      ? (rawPayload as { diagnostics?: { rawCount?: unknown } }).diagnostics
+      : undefined;
   const rawItems = unwrapAiItemsArray(rawPayload);
   if (!rawItems) {
     throw new Error(AI_BAD_FORMAT_FRIENDLY_MESSAGE);
   }
 
+  const rawCount =
+    serverDiag && typeof serverDiag.rawCount === 'number' ? serverDiag.rawCount : rawItems.length;
+
   if (rawItems.length === 0) {
+    const baseDiag = {
+      rawCount,
+      parsedCount: 0,
+      skippedDuplicates: 0,
+      rejectedCount: 0,
+      rejectedReasons: [],
+      shownCount: 0,
+    };
     return {
       suggestions: [],
       rejectedCount: 0,
       skippedDuplicates: 0,
       emptyResult: true,
+      diagnostics: { ...baseDiag, summaryText: buildDiagnosticsSummary(baseDiag) },
     };
   }
 
   const suggestions: AiSuggestion[] = [];
+  let parsedCount = 0;
   let rejectedCount = 0;
   let skippedDuplicates = 0;
+  const reasonSet = new Set<string>();
 
   (rawItems as RawAiItem[]).forEach((raw, idx) => {
     if (!raw || typeof raw !== 'object') {
       rejectedCount++;
+      reasonSet.add('invalid item');
       return;
     }
+    parsedCount++;
 
     const category = normalizeCategory(raw.category);
     const title = firstNonEmptyString(raw.title, raw.label, raw.name).trim();
@@ -246,15 +283,15 @@ export function processAiResponse(
 
     if (!title || !quote) {
       rejectedCount++;
+      reasonSet.add('missing title or quote');
       return;
     }
 
-    // EVIDENCE LOCK: exact match inside sourceText (also try trimmed quote if padded)
-    const span =
-      findExactQuoteOffsets(quote, sourceText) ??
-      findExactQuoteOffsets(quote.trim(), sourceText);
+    // EVIDENCE LOCK: exact match on original first, then normalized fallback mapped to original offsets
+    const span = findExactQuoteOffsets(quote, sourceText);
     if (!span) {
       rejectedCount++;
+      reasonSet.add('quote not found');
       return;
     }
 
@@ -275,10 +312,16 @@ export function processAiResponse(
     const validated = validateEvidence(candidateItem, sourceText, { [sourceId]: sourceText });
     if (validated.evidenceFlag) {
       rejectedCount++;
+      reasonSet.add('offset check failed');
       return;
     }
 
-    if (isDuplicateOfExisting({ category, title, quote: span.quote }, existingItems)) {
+    if (
+      isDuplicateOfExisting(
+        { category, quote: span.quote, start: span.start, end: span.end },
+        existingItems,
+      )
+    ) {
       skippedDuplicates++;
       return;
     }
@@ -298,11 +341,24 @@ export function processAiResponse(
     });
   });
 
+  const diagBase = {
+    rawCount,
+    parsedCount,
+    skippedDuplicates,
+    rejectedCount,
+    rejectedReasons: Array.from(reasonSet),
+    shownCount: suggestions.length,
+  };
+
   return {
     suggestions,
     rejectedCount,
     skippedDuplicates,
     emptyResult: suggestions.length === 0 && rejectedCount === 0 && skippedDuplicates === 0,
+    diagnostics: {
+      ...diagBase,
+      summaryText: buildDiagnosticsSummary(diagBase),
+    },
   };
 }
 
