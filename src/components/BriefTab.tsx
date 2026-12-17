@@ -1,25 +1,97 @@
 import { useState } from 'react';
-import { Check, Copy, RotateCcw } from 'lucide-react';
-import type { BriefSection, BriefSectionKey } from '../engine/types';
+import { Check, Copy, Download, FileDown, RotateCcw } from 'lucide-react';
+import type {
+  BriefSection,
+  BriefSectionKey,
+  ChecklistItem,
+  ClientReply,
+  Item,
+  ProposedChange,
+  QuestionItem,
+} from '../engine/types';
 import { TO_BE_CONFIRMED } from '../engine/briefBuilder';
 import { formatBriefForCopy } from '../utils/formatters';
 import { copyToClipboard } from '../utils/clipboard';
+import {
+  buildMarkdownPackage,
+  buildPdfDocument,
+  getExportFileName,
+  triggerTextDownload,
+} from '../utils/exporters';
 import { StatusBadge } from './StatusBadge';
 
 interface BriefTabProps {
+  originalText: string;
+  items: Item[];
   sections: BriefSection[];
   extractedSections: BriefSection[];
+  checklist: ChecklistItem[];
+  questions: QuestionItem[];
+  replies: ClientReply[];
+  proposals: ProposedChange[];
   onChangeSection: (key: BriefSectionKey, content: string, source: 'request' | 'user') => void;
+  onAcceptNewExtracted: (key: BriefSectionKey) => void;
 }
 
-export function BriefTab({ sections, extractedSections, onChangeSection }: BriefTabProps) {
+export function BriefTab({
+  originalText,
+  items,
+  sections,
+  extractedSections,
+  checklist,
+  questions,
+  replies,
+  proposals,
+  onChangeSection,
+  onAcceptNewExtracted,
+}: BriefTabProps) {
   const [copied, setCopied] = useState(false);
+  const [exportStatus, setExportStatus] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(formatBriefForCopy(sections));
     if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2500);
+    }
+  };
+
+  const handleDownloadMd = () => {
+    const md = buildMarkdownPackage({
+      originalText,
+      items,
+      brief: sections,
+      checklist,
+      questions,
+      replies,
+      proposals,
+    });
+    const file = getExportFileName('md');
+    triggerTextDownload(file, md);
+    setExportStatus(`Downloaded ${file}`);
+    window.setTimeout(() => setExportStatus(null), 3000);
+  };
+
+  const handleDownloadPdf = () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const doc = buildPdfDocument({
+        originalText,
+        items,
+        brief: sections,
+        checklist,
+        questions,
+        replies,
+        proposals,
+      });
+      const file = getExportFileName('pdf');
+      doc.save(file);
+      setExportStatus(`Downloaded ${file}`);
+      window.setTimeout(() => setExportStatus(null), 3000);
+    } finally {
+      setExportingPdf(false);
     }
   };
 
@@ -34,31 +106,61 @@ export function BriefTab({ sections, extractedSections, onChangeSection }: Brief
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60">
         <p className="text-xs text-slate-600 dark:text-slate-300">
-          Pre-filled <strong>only</strong> from confirmed client quotes. Unresolved fields say{' '}
+          Pre-filled <strong>only</strong> from confirmed quotes. Unresolved fields say{' '}
           <code className="rounded bg-slate-200/80 px-1 py-0.5 text-[11px] dark:bg-slate-800">
             {TO_BE_CONFIRMED}
           </code>
-          . Any edits you make are marked <strong>Added by you</strong>.
+          . Edits are labelled <strong>Added by you</strong>.
         </p>
 
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Copy brief</span>
-            </>
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Copy brief</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadMd}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Download brief (.md)</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={exportingPdf}
+            onClick={handleDownloadPdf}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{exportingPdf ? 'Building PDF...' : 'Download brief (.pdf)'}</span>
+          </button>
+        </div>
       </div>
+
+      {exportStatus && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+        >
+          {exportStatus}
+        </div>
+      )}
 
       <div className="space-y-3">
         {sections.map((section) => {
@@ -78,10 +180,22 @@ export function BriefTab({ sections, extractedSections, onChangeSection }: Brief
                   {section.label}
                 </label>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {section.source === 'user' ? (
                     <>
                       <StatusBadge status="user" />
+                      {section.sourceChanged && (
+                        <>
+                          <StatusBadge status="unclear" labelOverride="Source changed" />
+                          <button
+                            type="button"
+                            onClick={() => onAcceptNewExtracted(section.key)}
+                            className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-600 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
+                          >
+                            Use new extracted text
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleResetSection(section.key)}

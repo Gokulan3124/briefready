@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import type { ChecklistItem } from '../engine/types';
 import { formatChecklistForCopy } from '../utils/formatters';
 import { copyToClipboard } from '../utils/clipboard';
@@ -11,11 +11,20 @@ interface ChecklistTabProps {
   onEdit: (id: string, text: string) => void;
   onAdd: (text: string) => void;
   onDelete: (id: string) => void;
+  onRestore?: (item: ChecklistItem, index: number) => void;
 }
 
-export function ChecklistTab({ items, onToggle, onEdit, onAdd, onDelete }: ChecklistTabProps) {
+export function ChecklistTab({
+  items,
+  onToggle,
+  onEdit,
+  onAdd,
+  onDelete,
+  onRestore,
+}: ChecklistTabProps) {
   const [newText, setNewText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [lastDeleted, setLastDeleted] = useState<{ item: ChecklistItem; index: number } | null>(null);
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(formatChecklistForCopy(items));
@@ -31,6 +40,17 @@ export function ChecklistTab({ items, onToggle, onEdit, onAdd, onDelete }: Check
     if (!trimmed) return;
     onAdd(trimmed);
     setNewText('');
+  };
+
+  const handleDelete = (item: ChecklistItem, index: number) => {
+    setLastDeleted({ item, index });
+    onDelete(item.id);
+  };
+
+  const handleUndoDelete = () => {
+    if (!lastDeleted || !onRestore) return;
+    onRestore(lastDeleted.item, lastDeleted.index);
+    setLastDeleted(null);
   };
 
   const completedCount = items.filter((i) => i.checked).length;
@@ -64,6 +84,25 @@ export function ChecklistTab({ items, onToggle, onEdit, onAdd, onDelete }: Check
         </button>
       </div>
 
+      {lastDeleted && onRestore && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-slate-100 px-3.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+        >
+          <span className="text-slate-700 dark:text-slate-200">
+            Removed checklist item: &ldquo;{lastDeleted.item.text}&rdquo;
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            className="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline dark:text-sky-400"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>Undo</span>
+          </button>
+        </div>
+      )}
+
       <form onSubmit={handleAddSubmit} className="flex gap-2">
         <label htmlFor="new-checklist-item" className="sr-only">
           Add checklist item
@@ -91,7 +130,7 @@ export function ChecklistTab({ items, onToggle, onEdit, onAdd, onDelete }: Check
         </div>
       ) : (
         <ul className="space-y-2">
-          {items.map((item) => (
+          {items.map((item, idx) => (
             <li
               key={item.id}
               className="flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
@@ -116,16 +155,23 @@ export function ChecklistTab({ items, onToggle, onEdit, onAdd, onDelete }: Check
                 }`}
               />
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {item.resolvedByReply && (
+                  <StatusBadge status="reply" labelOverride="Resolved by reply" />
+                )}
                 {item.source === 'user' ? (
                   <StatusBadge status="user" />
+                ) : item.source === 'reply' ? (
+                  <StatusBadge status="reply" />
+                ) : item.source === 'ai' ? (
+                  <StatusBadge status="ai" labelOverride="AI-verified" />
                 ) : (
                   <StatusBadge status={item.status} />
                 )}
 
                 <button
                   type="button"
-                  onClick={() => onDelete(item.id)}
+                  onClick={() => handleDelete(item, idx)}
                   aria-label={`Delete checklist item: ${item.text}`}
                   className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-2 focus-visible:outline-sky-600 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                 >

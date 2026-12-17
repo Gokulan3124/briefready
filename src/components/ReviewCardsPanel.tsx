@@ -115,7 +115,13 @@ export function ReviewCardsPanel({
                           <span className="text-sm font-semibold text-slate-900 dark:text-white">
                             {item.title}
                           </span>
-                          <StatusBadge status={item.status} />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {item.source === 'reply' && <StatusBadge status="reply" />}
+                            {item.source === 'ai' && (
+                              <StatusBadge status="ai" labelOverride="AI-verified" />
+                            )}
+                            <StatusBadge status={item.status} />
+                          </div>
                         </div>
 
                         {hasQuote && (

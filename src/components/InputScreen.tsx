@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Sparkles, AlertCircle, ArrowRight } from 'lucide-react';
 import { SAMPLE_REQUESTS } from '../data/samples';
+import { StepIndicator } from './StepIndicator';
 
 export const MAX_REQUEST_CHARS = 5000;
 const MIN_REQUEST_CHARS = 10;
@@ -73,6 +74,7 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
 
   return (
     <section aria-labelledby="input-heading" className="w-full py-2 sm:py-4">
+      <StepIndicator currentStep={1} />
       <div className="mb-6 space-y-2">
         <h1
           id="input-heading"
