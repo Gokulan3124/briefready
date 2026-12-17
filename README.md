@@ -9,6 +9,18 @@ BriefReady turns messy client messages (emails, WhatsApp chats, Slack threads) i
 
 ---
 
+## Quick test (about 1 minute)
+
+No login or database is needed:
+
+1. Open the app, click **Try a sample** (pick **Sample A** for missing/unclear items, or **Sample B** to also trigger conflicts) and click **Analyse request**.
+2. Inspect the split view: click any **Review** card or highlight in **Source text** to verify the Evidence Lock (`Confirmed`, `Unclear`, `Missing`).
+3. Click **Add client reply** → **Try sample reply** → **Analyse reply**, then open the **Changes** tab to approve proposals or resolve conflicts (`Keep existing` vs `Use client reply`).
+4. Optional: click **Improve with AI** to test the opt-in consent box and Evidence Lock gate (without a server key, rules-based analysis stays untouched with a friendly notice).
+5. Open **Brief** → edit any field (`Added by you`) → click **Copy brief**, **Download brief (.md)**, or **Download brief (.pdf)**.
+
+---
+
 ## Screenshots
 
 - *Placeholder — Input Screen (`docs/screenshots/input-screen.png`)*

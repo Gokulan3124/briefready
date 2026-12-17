@@ -13,6 +13,7 @@ import {
 } from '../replies';
 import type { ClientReply, Item } from '../types';
 import { validateEvidence } from '../validator';
+import { SAMPLE_CLIENT_REPLY, SAMPLE_REQUESTS } from '../../data/samples';
 
 function createMockRes() {
   let statusCode = 200;
@@ -569,5 +570,25 @@ describe('Reliability: Storage corruption & Unicode/Emoji edge cases', () => {
         expect(unicodeText.slice(item.start!, item.end!)).toBe(item.quote);
       }
     }
+  });
+
+  it('uses SAMPLE_CLIENT_REPLY to resolve Sample A gaps and trigger conflicts on Sample B', () => {
+    const sampleA = SAMPLE_REQUESTS[0];
+    const sampleB = SAMPLE_REQUESTS[1];
+    const resA = analyzeRequest(sampleA.text);
+    const resB = analyzeRequest(sampleB.text);
+
+    const reply: ClientReply = {
+      id: 'reply-sample',
+      label: 'Reply 1',
+      text: SAMPLE_CLIENT_REPLY,
+      createdAt: '2026-12-17T10:20:00.000Z',
+    };
+
+    const propsA = analyseClientReply(reply, resA.items, resA.decisions, { request: sampleA.text });
+    expect(propsA.proposals.some((p) => p.kind === 'resolve')).toBe(true);
+
+    const propsB = analyseClientReply(reply, resB.items, resB.decisions, { request: sampleB.text });
+    expect(propsB.proposals.filter((p) => p.kind === 'conflict').length).toBeGreaterThanOrEqual(4);
   });
 });

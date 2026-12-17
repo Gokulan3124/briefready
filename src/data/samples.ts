@@ -31,3 +31,6 @@ export const SAMPLE_REQUESTS: SampleRequest[] = [
     text: "We want a simple one page portfolio website for our design studio. No login needed and don't need payments. Please also add blog and shop pages with a contact form, and deliver in 3 weeks.",
   },
 ];
+
+export const SAMPLE_CLIENT_REPLY =
+  'Budget is ₹50,000, launch by 20 Jan 2027, 8 pages in Webflow, we have a Figma design file, we will provide all photos and copy, and no contact form needed.';

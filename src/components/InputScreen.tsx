@@ -90,6 +90,11 @@ export function InputScreen({ text, onChangeText, onAnalyze }: InputScreenProps)
           <strong className="font-semibold text-slate-800 dark:text-slate-100">Missing</strong>{' '}
           decisions, and drafts your brief, checklist, and client questions.
         </p>
+        <p className="text-xs font-medium text-sky-800 dark:text-sky-300">
+          Quick start: No login needed — click <strong>Try a sample</strong>, then{' '}
+          <strong>Analyse request</strong>, then try <strong>Add client reply</strong>,{' '}
+          <strong>Improve with AI</strong> (opt-in), and <strong>Download brief</strong>.
+        </p>
       </div>
 
       <form

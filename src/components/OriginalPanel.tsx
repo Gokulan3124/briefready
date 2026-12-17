@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, FileText, MessageSquarePlus, Pencil, RefreshCw } from 'lucide-react';
+import { AlertCircle, FileText, MessageSquarePlus, Pencil, RefreshCw, Sparkles } from 'lucide-react';
+import { SAMPLE_CLIENT_REPLY } from '../data/samples';
 import type { ClientReply, Item } from '../engine/types';
 
 export const MAX_SOURCE_CHARS = 5000;
@@ -307,12 +308,26 @@ export function OriginalPanel({
           onSubmit={handleSubmitReply}
           className="space-y-2.5 rounded-xl border border-teal-300 bg-teal-50/50 p-3 dark:border-teal-800 dark:bg-teal-950/20"
         >
-          <label
-            htmlFor="client-reply-textarea"
-            className="block text-xs font-semibold text-slate-800 dark:text-slate-200"
-          >
-            Paste client reply (nothing changes until you approve proposals)
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="client-reply-textarea"
+              className="text-xs font-semibold text-slate-800 dark:text-slate-200"
+            >
+              Paste client reply (nothing changes until you approve proposals)
+            </label>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setReplyDraft(SAMPLE_CLIENT_REPLY);
+                setReplyError(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-white px-2 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-teal-700 dark:bg-slate-900 dark:text-teal-200"
+            >
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              <span>Try sample reply</span>
+            </button>
+          </div>
           <textarea
             id="client-reply-textarea"
             value={replyDraft}
