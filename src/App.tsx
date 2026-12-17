@@ -3,7 +3,7 @@ import { Header } from './components/Header';
 import { InputScreen } from './components/InputScreen';
 import { ReviewScreen } from './components/ReviewScreen';
 import { processAiResponse } from './engine/aiExtractor';
-import { analyzeRequest } from './engine/analyze';
+import { analyzeRequest, findExactQuoteOffsets } from './engine/analyze';
 import { reconcileReanalysis } from './engine/reconcile';
 import {
   analyseClientReply,
@@ -569,22 +569,38 @@ export default function App() {
       previousQuestions: questions,
     });
 
+    // Re-validate accepted/pending AI suggestions against the edited request text
+    const validAiSuggestions = aiSuggestions
+      .map((sug) => {
+        if (sug.sourceId !== 'request') return sug;
+        const span = findExactQuoteOffsets(sug.quote, newText);
+        if (!span) return null;
+        return { ...sug, start: span.start, end: span.end };
+      })
+      .filter((s): s is AiSuggestion => s !== null);
+
+    const nextSourcesMap = { ...sourcesMap, request: newText };
+    const merged = recomputeStateFromResolutions({
+      baseAnalysis: reconciled.analysis,
+      proposals,
+      aiSuggestions: validAiSuggestions,
+      currentBrief: reconciled.brief,
+      currentChecklist: reconciled.checklist,
+      currentQuestions: reconciled.questions,
+      sourcesMap: nextSourcesMap,
+    });
+
     setInputText(newText);
     setAnalysis(reconciled.analysis);
-    setItems(reconciled.analysis.items);
-    setDecisions(reconciled.analysis.decisions);
-    setBrief(reconciled.brief);
-    setChecklist(reconciled.checklist);
-    setQuestions(reconciled.questions);
+    setAiSuggestions(validAiSuggestions);
+    setItems(merged.items);
+    setDecisions(merged.decisions);
+    setBrief(merged.brief);
+    setChecklist(merged.checklist);
+    setQuestions(merged.questions);
     setReanalysisDiff(reconciled.diff);
 
-    appendVersion('reanalysed', 'Original request edited and re-analysed', {
-      items: reconciled.analysis.items,
-      decisions: reconciled.analysis.decisions,
-      brief: reconciled.brief,
-      checklist: reconciled.checklist,
-      questions: reconciled.questions,
-    });
+    appendVersion('reanalysed', 'Original request edited and re-analysed', merged);
   };
 
   return (

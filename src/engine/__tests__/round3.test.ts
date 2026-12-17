@@ -543,6 +543,60 @@ describe('Improvement 3: Edit & Re-analyse Reconciliation + Markdown/PDF Exports
     );
   });
 
+  it('preserves approved client replies and syncs brief/checklist/questions after Edit & Re-analyse', () => {
+    const initialText = 'Build a 5-page website.';
+    const base = analyzeRequest(initialText);
+    const reply: ClientReply = {
+      id: 'reply-1',
+      label: 'Reply 1',
+      text: 'Budget is ₹50,000 and target audience is local families.',
+      createdAt: '2026-12-17T10:40:00.000Z',
+    };
+    const { proposals } = analyseClientReply(reply, base.items, base.decisions, {
+      request: initialText,
+    });
+    const approvedProposals = proposals.map((p) => ({ ...p, resolution: 'approved' as const }));
+
+    const afterReply = recomputeStateFromResolutions({
+      baseAnalysis: base,
+      proposals: approvedProposals,
+      aiSuggestions: [],
+      currentBrief: base.brief,
+      currentChecklist: base.checklist,
+      currentQuestions: base.questions,
+      sourcesMap: { request: initialText, [reply.id]: reply.text },
+    });
+
+    // Now user edits the original request to 6-page website with booking and re-analyses
+    const editedText = 'Build a 6-page website with online booking.';
+    const reconciled = reconcileReanalysis({
+      newText: editedText,
+      previousAnalysis: base,
+      previousBrief: afterReply.brief,
+      previousChecklist: afterReply.checklist,
+      previousQuestions: afterReply.questions,
+    });
+
+    const afterReanalyse = recomputeStateFromResolutions({
+      baseAnalysis: reconciled.analysis,
+      proposals: approvedProposals,
+      aiSuggestions: [],
+      currentBrief: reconciled.brief,
+      currentChecklist: reconciled.checklist,
+      currentQuestions: reconciled.questions,
+      sourcesMap: { request: editedText, [reply.id]: reply.text },
+    });
+
+    // Approved reply items (budget + audience) are preserved with zero duplication
+    expect(afterReanalyse.items.filter((i) => i.source === 'reply')).toHaveLength(2);
+    expect(afterReanalyse.brief.find((b) => b.key === 'constraints')?.content).toContain('₹50,000');
+    expect(afterReanalyse.brief.find((b) => b.key === 'constraints')?.content).toContain('6-page');
+    expect(afterReanalyse.questions.find((q) => q.decisionKey === 'budget')?.answered).toBe(true);
+    expect(
+      afterReanalyse.checklist.find((c) => c.decisionKey === 'budget')?.resolvedByReply,
+    ).toBe(true);
+  });
+
   it('builds Markdown and PDF exports with "To be confirmed", replies, and never includes unverified quotes', () => {
     const text = 'Build a modern website quickly.';
     const analysis = analyzeRequest(text);
