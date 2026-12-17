@@ -35,6 +35,7 @@ import {
   saveAiConsent,
   saveDraft,
   saveThemePreference,
+  type ReviewTabId,
 } from './utils/storage';
 
 function getInitialTheme(): 'light' | 'dark' {
@@ -61,6 +62,10 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme);
   const [inputText, setInputText] = useState<string>(initialDraft?.inputText ?? '');
   const [hasAnalyzed, setHasAnalyzed] = useState<boolean>(initialHasAnalyzed);
+  const [activeTab, setActiveTab] = useState<ReviewTabId>(initialDraft?.activeTab ?? 'review');
+  const [activeSourceId, setActiveSourceId] = useState<string>(
+    initialDraft?.activeSourceId ?? 'request',
+  );
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(initialAnalysis);
 
   const [items, setItems] = useState<Item[]>(() => {
@@ -148,6 +153,8 @@ export default function App() {
     saveDraft({
       inputText,
       hasAnalyzed,
+      activeTab,
+      activeSourceId,
       items,
       decisions,
       brief,
@@ -161,6 +168,8 @@ export default function App() {
   }, [
     inputText,
     hasAnalyzed,
+    activeTab,
+    activeSourceId,
     items,
     decisions,
     brief,
@@ -208,6 +217,8 @@ export default function App() {
     setAiError(null);
     setAiRejectedCount(null);
     setReanalysisDiff(null);
+    setActiveTab('review');
+    setActiveSourceId('request');
     setHasAnalyzed(true);
     setVersions([
       createVersionEntry({
@@ -236,6 +247,8 @@ export default function App() {
     setAiError(null);
     setAiRejectedCount(null);
     setReanalysisDiff(null);
+    setActiveTab('review');
+    setActiveSourceId('request');
   };
 
   const handleChangeBriefSection = (
@@ -587,6 +600,10 @@ export default function App() {
           <ReviewScreen
             analysis={analysis}
             items={items}
+            activeTab={activeTab}
+            onChangeTab={setActiveTab}
+            activeSourceId={activeSourceId}
+            onChangeSourceId={setActiveSourceId}
             brief={brief}
             checklist={checklist}
             questions={questions}

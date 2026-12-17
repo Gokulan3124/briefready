@@ -559,6 +559,56 @@ describe('Reliability: Storage corruption & Unicode/Emoji edge cases', () => {
     });
     expect(loadDraft()).toBeNull();
 
+    // Old / partially corrupted draft shape with null array entries & invalid tab
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: () =>
+            JSON.stringify({
+              inputText: 'Build a website.',
+              hasAnalyzed: true,
+              activeTab: 'nonexistent-tab',
+              brief: [null, { key: 'deliverables', label: 'Deliverables', content: 'Website' }],
+              checklist: [{ bad: true }, { id: 'c1', text: 'Check 1' }],
+              questions: [null, { id: 'q1', question: 'What pages?' }],
+            }),
+          setItem: () => {},
+          removeItem: () => {},
+        },
+      },
+    });
+    const sanitized = loadDraft();
+    expect(sanitized).not.toBeNull();
+    expect(sanitized?.activeTab).toBe('review');
+    expect(sanitized?.brief).toHaveLength(1);
+    expect(sanitized?.brief[0].source).toBe('request');
+    expect(sanitized?.checklist).toHaveLength(1);
+    expect(sanitized?.checklist[0].checked).toBe(false);
+    expect(sanitized?.questions).toHaveLength(1);
+    expect(sanitized?.questions[0].priority).toBe('P2');
+
+    // Valid activeTab restores cleanly
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: () =>
+            JSON.stringify({
+              inputText: 'Build a website.',
+              hasAnalyzed: true,
+              activeTab: 'brief',
+              brief: [],
+              checklist: [],
+              questions: [],
+            }),
+          setItem: () => {},
+          removeItem: () => {},
+        },
+      },
+    });
+    expect(loadDraft()?.activeTab).toBe('brief');
+
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
       value: origWindow,

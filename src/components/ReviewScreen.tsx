@@ -26,6 +26,7 @@ import type {
   ReanalysisDiff,
   VersionEntry,
 } from '../engine/types';
+import type { ReviewTabId } from '../utils/storage';
 import { BriefTab } from './BriefTab';
 import { ChecklistTab } from './ChecklistTab';
 import { OriginalPanel } from './OriginalPanel';
@@ -36,13 +37,17 @@ import { StatusBadge } from './StatusBadge';
 import { StepIndicator, type WorkflowStep } from './StepIndicator';
 import { VersionHistoryPanel } from './VersionHistoryPanel';
 
-type RightTab = 'review' | 'changes' | 'brief' | 'checklist' | 'questions' | 'history';
+type RightTab = ReviewTabId;
 
 const noop = () => {};
 
 interface ReviewScreenProps {
   analysis: AnalysisResult;
   items?: Item[];
+  activeTab?: RightTab;
+  onChangeTab?: (tab: RightTab) => void;
+  activeSourceId?: string;
+  onChangeSourceId?: (sourceId: string) => void;
   brief: BriefSection[];
   checklist: ChecklistItem[];
   questions: QuestionItem[];
@@ -82,6 +87,10 @@ interface ReviewScreenProps {
 export function ReviewScreen({
   analysis,
   items: propItems,
+  activeTab: controlledTab,
+  onChangeTab,
+  activeSourceId: controlledSourceId,
+  onChangeSourceId,
   brief,
   checklist,
   questions,
@@ -118,8 +127,18 @@ export function ReviewScreen({
   onReanalyseRequest = noop,
 }: ReviewScreenProps) {
   const items = propItems ?? analysis.items;
-  const [activeTab, setActiveTab] = useState<RightTab>('review');
-  const [activeSourceId, setActiveSourceId] = useState<string>('request');
+  const [localTab, setLocalTab] = useState<RightTab>('review');
+  const [localSourceId, setLocalSourceId] = useState<string>('request');
+  const activeTab = controlledTab ?? localTab;
+  const setActiveTab = (tab: RightTab) => {
+    setLocalTab(tab);
+    onChangeTab?.(tab);
+  };
+  const activeSourceId = controlledSourceId ?? localSourceId;
+  const setActiveSourceId = (sourceId: string) => {
+    setLocalSourceId(sourceId);
+    onChangeSourceId?.(sourceId);
+  };
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [showAiConsentPrompt, setShowAiConsentPrompt] = useState(false);
   const [viewingVersionId, setViewingVersionId] = useState<string | null>(null);
