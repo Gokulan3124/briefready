@@ -497,7 +497,10 @@ export default function App() {
     setAiNotice(null);
 
     try {
-      const res = await fetchAiExtractionWithRetry(textToSend);
+      const ruleItemsForAi = items
+        .filter((it) => it.status !== 'missing')
+        .map((it) => ({ title: it.title, quote: it.quote }));
+      const res = await fetchAiExtractionWithRetry(textToSend, fetch, ruleItemsForAi);
       if (!res.ok) {
         setAiError(res.error);
         return;

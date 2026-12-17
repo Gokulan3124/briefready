@@ -665,6 +665,105 @@ describe('Improvement 2: AI-Assisted Extraction & Serverless Guardrails (Mocked)
     expect((resEmpty.body as { error: string }).error).toBe(AI_EMPTY_CANDIDATE_MESSAGE);
     expect(emptyLogs[0].blockReason).toBe('SAFETY');
   });
+
+  it('sends rule-found items and worked examples to improve recall on the Coimbatore bakery request', async () => {
+    const bakeryText =
+      'Hi, we run a small bakery in Coimbatore. We want people to be able to order cakes from their phone and pay by UPI. Also a gallery of our wedding cakes would be nice, and we want customers to leave reviews. Send me the plan by Friday.';
+
+    const base = analyzeRequest(bakeryText);
+    const ruleSummaries = base.items
+      .filter((i) => i.status !== 'missing')
+      .map((i) => ({ title: i.title, quote: i.quote }));
+
+    // Rules catch UPI and vague "nice", leaving online ordering, gallery, reviews, and "by Friday" for AI recall
+    expect(ruleSummaries.some((r) => r.quote === 'UPI')).toBe(true);
+
+    const mockGeminiFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            finishReason: 'STOP',
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    items: [
+                      {
+                        category: 'features',
+                        title: 'Online ordering',
+                        status: 'confirmed',
+                        quote: 'order cakes from their phone',
+                        reason: 'Mobile cake ordering capability requested.',
+                      },
+                      {
+                        category: 'features',
+                        title: 'Wedding cake gallery',
+                        status: 'confirmed',
+                        quote: 'a gallery of our wedding cakes',
+                        reason: 'Photo gallery explicitly requested.',
+                      },
+                      {
+                        category: 'features',
+                        title: 'Customer reviews',
+                        status: 'confirmed',
+                        quote: 'customers to leave reviews',
+                        reason: 'Review submission feature requested.',
+                      },
+                      {
+                        category: 'dates',
+                        title: 'Relative deadline: by Friday',
+                        status: 'unclear',
+                        quote: 'by Friday',
+                        reason: 'Relative weekday does not specify an exact calendar date.',
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+
+    const handler = createExtractHandler({
+      env: { AI_API_KEY: 'test-key', AI_MODEL: 'gemini-2.5-flash' },
+      logFn: () => {},
+      fetchFn: mockGeminiFetch as unknown as typeof fetch,
+    });
+
+    const res = createMockRes();
+    await handler(
+      { method: 'POST', body: { text: bakeryText, existingItems: ruleSummaries } },
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+
+    // Verify system prompt contains worked examples + injection guard, and user prompt includes <ALREADY_FOUND_BY_RULES>
+    const upstreamBody = JSON.parse((mockGeminiFetch.mock.calls[0][1] as { body: string }).body);
+    expect(upstreamBody.systemInstruction.parts[0].text).toContain('Example 1');
+    expect(upstreamBody.systemInstruction.parts[0].text).toContain('Example 2');
+    expect(upstreamBody.systemInstruction.parts[0].text).toContain('<UNTRUSTED_CLIENT_TEXT>');
+    expect(upstreamBody.contents[0].parts[0].text).toContain('<ALREADY_FOUND_BY_RULES>');
+    expect(upstreamBody.contents[0].parts[0].text).toContain('UPI');
+
+    // Client-side Evidence Lock verifies all 4 exact quotes with zero rejections
+    const processed = processAiResponse(res.body, bakeryText, 'request', base.items);
+    expect(processed.rejectedCount).toBe(0);
+    expect(processed.suggestions).toHaveLength(4);
+    expect(processed.suggestions.map((s) => s.quote)).toEqual([
+      'order cakes from their phone',
+      'a gallery of our wedding cakes',
+      'customers to leave reviews',
+      'by Friday',
+    ]);
+    expect(processed.suggestions.find((s) => s.quote === 'by Friday')?.status).toBe('unclear');
+    for (const s of processed.suggestions) {
+      expect(bakeryText.slice(s.start, s.end)).toBe(s.quote);
+    }
+  });
 });
 
 describe('Improvement 3: Edit & Re-analyse Reconciliation + Markdown/PDF Exports', () => {

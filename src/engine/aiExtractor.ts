@@ -317,13 +317,20 @@ export type AiFetchResult =
   | { ok: true; payload: unknown }
   | { ok: false; error: string };
 
+export interface ExistingRuleItemSummary {
+  title: string;
+  quote?: string;
+}
+
 /**
- * Calls /api/extract and retries automatically once on timeout (504/AbortError)
+ * Calls /api/extract with the request text plus rule-found items (title & quote only)
+ * and retries automatically once on timeout (504/AbortError)
  * or unexpected format (AI_BAD_FORMAT / malformed JSON).
  */
 export async function fetchAiExtractionWithRetry(
   text: string,
   fetchFn: typeof fetch = fetch,
+  existingItems: ExistingRuleItemSummary[] = [],
 ): Promise<AiFetchResult> {
   const maxAttempts = 2;
 
@@ -332,7 +339,7 @@ export async function fetchAiExtractionWithRetry(
       const resp = await fetchFn('/api/extract', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, existingItems }),
       });
 
       const rawBody = await resp.text().catch(() => '');
