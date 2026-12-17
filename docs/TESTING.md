@@ -19,12 +19,12 @@ npm run build
 ## Automated Test Suite Summary
 
 - **Total test files**: `4`
-- **Total automated tests**: `35` (all passing via Vitest)
+- **Total automated tests**: `36` (all passing via Vitest)
 
 | File | Tests | Coverage |
 |---|---|---|
 | `src/engine/__tests__/engine.test.ts` | 20 | `segmentText` offsets, `"Build a modern website quickly."` acceptance test, Samples B/C/D, negations, contradictions, dates, vague terms, tampered-quote Evidence Lock rejection, empty & 5,000+ char inputs, `P1->P2->P3` ordering, zero-details non-project text |
-| `src/engine/__tests__/round3.test.ts` | 11 | Client reply matching & approval, conflict detection (deadline/budget/pages/platform/feature negation), multi-source Evidence Lock, immutable version snapshots, AI response validation & hallucination rejection, mocked `/api/extract` (valid, missing key `503`, prompt injection, API down `502`, timeout `504`, length `400`, rate limit `429`), edit & re-analyse reconciliation (`Source changed`), Markdown & PDF exports (excluding unverified quotes), storage corruption, emoji/Unicode safety |
+| `src/engine/__tests__/round3.test.ts` | 12 | Client reply matching & approval, `SAMPLE_CLIENT_REPLY` resolve & conflict verification, conflict detection (deadline/budget/pages/platform/feature negation), multi-source Evidence Lock, immutable version snapshots, AI response validation & hallucination rejection, mocked `/api/extract` (valid, missing key `503`, prompt injection, API down `502`, timeout `504`, length `400`, rate limit `429`), edit & re-analyse reconciliation (`Source changed`), Markdown & PDF exports (unverified quote stripping), storage corruption, emoji/Unicode safety |
 | `src/components/__tests__/ReviewScreen.test.tsx` | 2 | Zero-details banner visibility and preserved Missing list |
 | `src/components/__tests__/ErrorBoundary.test.tsx` | 2 | Normal child rendering and friendly error recovery UI |
 
