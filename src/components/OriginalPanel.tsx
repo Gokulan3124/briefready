@@ -150,6 +150,10 @@ export function OriginalPanel({
       setReplyError('Please paste the client reply before analysing.');
       return;
     }
+    if (replies.some((r) => r.text.trim() === trimmed)) {
+      setReplyError('This exact reply was already added.');
+      return;
+    }
     setReplyError(null);
     onAddReply(replyDraft.slice(0, MAX_SOURCE_CHARS));
     setReplyDraft('');

@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Header } from './components/Header';
 import { InputScreen } from './components/InputScreen';
 import { ReviewScreen } from './components/ReviewScreen';
-import { acceptAiSuggestion, processAiResponse } from './engine/aiExtractor';
+import { processAiResponse } from './engine/aiExtractor';
 import { analyzeRequest } from './engine/analyze';
 import { reconcileReanalysis } from './engine/reconcile';
 import {
   analyseClientReply,
-  applyProposalResolution,
   createVersionEntry,
   createVersionSnapshot,
+  recomputeStateFromResolutions,
 } from './engine/replies';
 import type {
   AiSuggestion,
@@ -397,23 +397,25 @@ export default function App() {
   };
 
   const handleResolveProposal = (proposalId: string, resolution: ProposalResolution) => {
+    if (!analysis) return;
     const target = proposals.find((p) => p.id === proposalId);
-    if (!target || target.resolution !== 'pending') return;
+    if (!target || target.resolution === resolution) return;
 
-    const updated = applyProposalResolution({
-      proposal: target,
-      resolution,
-      items,
-      decisions,
-      brief,
-      checklist,
-      questions,
+    const nextProposals = proposals.map((p) =>
+      p.id === proposalId ? { ...p, resolution } : p,
+    );
+
+    const updated = recomputeStateFromResolutions({
+      baseAnalysis: analysis,
+      proposals: nextProposals,
+      aiSuggestions,
+      currentBrief: brief,
+      currentChecklist: checklist,
+      currentQuestions: questions,
       sourcesMap,
     });
 
-    setProposals((prev) =>
-      prev.map((p) => (p.id === proposalId ? { ...p, resolution } : p)),
-    );
+    setProposals(nextProposals);
     setItems(updated.items);
     setDecisions(updated.decisions);
     setBrief(updated.brief);
@@ -435,35 +437,38 @@ export default function App() {
   };
 
   const handleApproveAllProposals = () => {
+    if (!analysis) return;
     const pendingNonConflict = proposals.filter(
       (p) => p.resolution === 'pending' && p.kind !== 'conflict',
     );
     if (pendingNonConflict.length === 0) return;
 
-    let stateAcc = { items, decisions, brief, checklist, questions };
-    for (const prop of pendingNonConflict) {
-      stateAcc = applyProposalResolution({
-        proposal: prop,
-        resolution: 'approved',
-        ...stateAcc,
-        sourcesMap,
-      });
-    }
-
     const approvedIds = new Set(pendingNonConflict.map((p) => p.id));
-    setProposals((prev) =>
-      prev.map((p) => (approvedIds.has(p.id) ? { ...p, resolution: 'approved' } : p)),
+    const nextProposals = proposals.map((p) =>
+      approvedIds.has(p.id) ? { ...p, resolution: 'approved' as const } : p,
     );
-    setItems(stateAcc.items);
-    setDecisions(stateAcc.decisions);
-    setBrief(stateAcc.brief);
-    setChecklist(stateAcc.checklist);
-    setQuestions(stateAcc.questions);
+
+    const updated = recomputeStateFromResolutions({
+      baseAnalysis: analysis,
+      proposals: nextProposals,
+      aiSuggestions,
+      currentBrief: brief,
+      currentChecklist: checklist,
+      currentQuestions: questions,
+      sourcesMap,
+    });
+
+    setProposals(nextProposals);
+    setItems(updated.items);
+    setDecisions(updated.decisions);
+    setBrief(updated.brief);
+    setChecklist(updated.checklist);
+    setQuestions(updated.questions);
 
     appendVersion(
       'proposal_approved',
       `Approved ${pendingNonConflict.length} reply proposal${pendingNonConflict.length === 1 ? '' : 's'}`,
-      stateAcc,
+      updated,
     );
   };
 
@@ -521,22 +526,24 @@ export default function App() {
   };
 
   const handleAcceptAiSuggestion = (suggestionId: string) => {
+    if (!analysis) return;
     const sug = aiSuggestions.find((s) => s.id === suggestionId);
-    if (!sug || sug.resolution !== 'pending') return;
+    if (!sug || sug.resolution === 'accepted') return;
 
-    const updated = acceptAiSuggestion({
-      suggestion: sug,
-      items,
-      decisions,
-      brief,
-      checklist,
-      questions,
+    const nextAi = aiSuggestions.map((s) =>
+      s.id === suggestionId ? { ...s, resolution: 'accepted' as const } : s,
+    );
+    const updated = recomputeStateFromResolutions({
+      baseAnalysis: analysis,
+      proposals,
+      aiSuggestions: nextAi,
+      currentBrief: brief,
+      currentChecklist: checklist,
+      currentQuestions: questions,
       sourcesMap,
     });
 
-    setAiSuggestions((prev) =>
-      prev.map((s) => (s.id === suggestionId ? { ...s, resolution: 'accepted' } : s)),
-    );
+    setAiSuggestions(nextAi);
     setItems(updated.items);
     setDecisions(updated.decisions);
     setBrief(updated.brief);

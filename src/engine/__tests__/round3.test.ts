@@ -10,6 +10,7 @@ import {
   applyProposalResolution,
   createVersionEntry,
   createVersionSnapshot,
+  recomputeStateFromResolutions,
 } from '../replies';
 import type { ClientReply, Item } from '../types';
 import { validateEvidence } from '../validator';
@@ -225,6 +226,81 @@ describe('Improvement 1: Client Reply Loop, Conflicts & Version History', () => 
 
     expect(v1.snapshot.brief.find((b) => b.key === 'constraints')?.content).toBe(TO_BE_CONFIRMED);
     expect(v2.snapshot.brief.find((b) => b.key === 'constraints')?.content).toContain('$2,000');
+  });
+
+  it('supports reversing decisions (approve -> reject -> approve) and switching conflict resolutions both ways', () => {
+    const reqText = 'Build a modern website. Budget is ₹60,000.';
+    const base = analyzeRequest(reqText);
+    const reply: ClientReply = {
+      id: 'reply-toggle',
+      label: 'Reply 1',
+      text: 'Budget is ₹45,000 and launch by 20 Jan 2027.',
+      createdAt: '2026-12-17T10:30:00.000Z',
+    };
+    const sourcesMap = { request: reqText, [reply.id]: reply.text };
+    const { proposals } = analyseClientReply(reply, base.items, base.decisions, sourcesMap);
+
+    const deadlineProp = proposals.find((p) => p.decisionKey === 'deadline')!;
+    const budgetConflict = proposals.find((p) => p.kind === 'conflict' && p.decisionKey === 'budget')!;
+
+    // 1. Approve deadline & choose use_reply for budget
+    const state1 = recomputeStateFromResolutions({
+      baseAnalysis: base,
+      proposals: proposals.map((p) =>
+        p.id === deadlineProp.id
+          ? { ...p, resolution: 'approved' }
+          : p.id === budgetConflict.id
+            ? { ...p, resolution: 'use_reply' }
+            : p,
+      ),
+      aiSuggestions: [],
+      currentBrief: base.brief,
+      currentChecklist: base.checklist,
+      currentQuestions: base.questions,
+      sourcesMap,
+    });
+    expect(state1.brief.find((b) => b.key === 'timeline')?.content).toContain('20 Jan 2027');
+    expect(state1.brief.find((b) => b.key === 'constraints')?.content).toContain('₹45,000');
+    expect(state1.questions.find((q) => q.decisionKey === 'deadline')?.answered).toBe(true);
+
+    // 2. Reject deadline & switch conflict back to keep_existing
+    const state2 = recomputeStateFromResolutions({
+      baseAnalysis: base,
+      proposals: proposals.map((p) =>
+        p.id === deadlineProp.id
+          ? { ...p, resolution: 'rejected' }
+          : p.id === budgetConflict.id
+            ? { ...p, resolution: 'keep_existing' }
+            : p,
+      ),
+      aiSuggestions: [],
+      currentBrief: state1.brief,
+      currentChecklist: state1.checklist,
+      currentQuestions: state1.questions,
+      sourcesMap,
+    });
+    expect(state2.brief.find((b) => b.key === 'timeline')?.content).toBe(TO_BE_CONFIRMED);
+    expect(state2.brief.find((b) => b.key === 'constraints')?.content).toContain('₹60,000');
+    expect(state2.questions.find((q) => q.decisionKey === 'deadline')?.answered).toBe(false);
+
+    // 3. Re-approve deadline
+    const state3 = recomputeStateFromResolutions({
+      baseAnalysis: base,
+      proposals: proposals.map((p) =>
+        p.id === deadlineProp.id
+          ? { ...p, resolution: 'approved' }
+          : p.id === budgetConflict.id
+            ? { ...p, resolution: 'keep_existing' }
+            : p,
+      ),
+      aiSuggestions: [],
+      currentBrief: state2.brief,
+      currentChecklist: state2.checklist,
+      currentQuestions: state2.questions,
+      sourcesMap,
+    });
+    expect(state3.brief.find((b) => b.key === 'timeline')?.content).toContain('20 Jan 2027');
+    expect(state3.questions.find((q) => q.decisionKey === 'deadline')?.answered).toBe(true);
   });
 });
 
