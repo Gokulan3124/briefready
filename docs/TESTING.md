@@ -19,13 +19,13 @@ npm run build
 ## Automated Test Suite Summary
 
 - **Total test files**: `4`
-- **Total automated tests**: `36` (all passing via Vitest)
+- **Total automated tests**: `40` (all passing via Vitest)
 
 | File | Tests | Coverage |
 |---|---|---|
 | `src/engine/__tests__/engine.test.ts` | 20 | `segmentText` offsets, `"Build a modern website quickly."` acceptance test, Samples B/C/D, negations, contradictions, dates, vague terms, tampered-quote Evidence Lock rejection, empty & 5,000+ char inputs, `P1->P2->P3` ordering, zero-details non-project text |
-| `src/engine/__tests__/round3.test.ts` | 12 | Client reply matching & approval, `SAMPLE_CLIENT_REPLY` resolve & conflict verification, conflict detection (deadline/budget/pages/platform/feature negation), multi-source Evidence Lock, immutable version snapshots, AI response validation & hallucination rejection, mocked `/api/extract` (valid, missing key `503`, prompt injection, API down `502`, timeout `504`, length `400`, rate limit `429`), edit & re-analyse reconciliation (`Source changed`), Markdown & PDF exports (unverified quote stripping), storage corruption, emoji/Unicode safety |
-| `src/components/__tests__/ReviewScreen.test.tsx` | 2 | Zero-details banner visibility and preserved Missing list |
+| `src/engine/__tests__/round3.test.ts` | 15 | Client reply matching & approval, `SAMPLE_CLIENT_REPLY` resolve & conflict verification, conflict detection (deadline/budget/pages/platform/feature negation), reversible proposal/conflict decisions, multi-source Evidence Lock, immutable version snapshots, AI response validation & hallucination rejection, mocked `/api/extract` (valid, missing key `503`, prompt injection, API down `502`, timeout `504`, length `400`, rate limit `429`), edit & re-analyse reconciliation (preserving approved replies, refreshing pending conflicts, `Source changed`), Oxford-comma page lists / existing logo / audience / deduplicated features, Markdown & PDF exports (WinAnsi `₹` -> `INR` & unverified quote stripping), corrupted/old `localStorage` drafts, emoji/Unicode safety |
+| `src/components/__tests__/ReviewScreen.test.tsx` | 3 | Zero-details banner visibility, preserved Missing list, tablist accessibility attributes |
 | `src/components/__tests__/ErrorBoundary.test.tsx` | 2 | Normal child rendering and friendly error recovery UI |
 
 ---
@@ -34,21 +34,31 @@ npm run build
 
 | Journey | Steps | Expected Result | Verified |
 |---|---|---|---|
-| Empty & short validation | Click `Analyse request` with empty input or `"hi"` | Inline `role="alert"` message, focus moves to textarea, no native alert | Pass |
-| Acceptance test (Sample A) | Load Sample A (`"Build a modern website quickly."`) -> `Analyse request` | Website Confirmed (`"Build a modern website"`), `"modern"` & `"quickly"` Unclear, missing decisions listed, unresolved Brief sections say `"To be confirmed"`, scope questions first | Pass |
-| Negation & contradiction (Sample D) | Load Sample D -> `Analyse request` | `Not required: Login`, `Not required: Payments`, and contradiction `"one page"` vs `"blog and shop pages"` quoting both | Pass |
-| Non-project text notice | Paste `"Hello! Hope your week is going well."` -> `Analyse request` | Notice `"No project details were found..."` shown at top; 11 Missing items preserved below | Pass |
-| Client reply loop & conflicts | Add `Reply 1` with budget/deadline or conflicting platform -> review in `Changes` tab | Proposals queued; nothing changes until Approve / Keep existing / Use client reply; Brief, Checklist (`Resolved by reply`), Questions (`Answered`), and History update cleanly | Verified in Vitest + UI build |
-| Edit & Re-analyse | Edit Brief section -> click `Edit request` -> change text -> `Re-analyse` | User edit preserved, `Source changed` + `Use new extracted text` offered when underlying text changed, `What changed` summary displayed | Verified in Vitest + UI build |
-| Opt-in AI extraction | Click `Improve with AI` -> review consent box -> allow (with/without `/api/extract` key) | Without key/offline shows friendly error leaving rules results untouched; valid responses gate through Evidence Lock | Verified with mocked `/api/extract` |
-| Exports (Copy, `.md`, `.pdf`) | Click `Copy brief`, `Download brief (.md)`, `Download brief (.pdf)` | Clipboard shows `Copied`; `.md` and `.pdf` files generated client-side as `briefready-brief-YYYY-MM-DD.*` | Verified in Vitest + build |
-| Responsive layout | Inspect at `1366x768`, `1920x1080`, and `375x812` mobile | `header > div` and `main` aligned (`1152px` centred), `0` horizontal overflow, stacked layout on mobile | Pass |
+| Empty, whitespace, 1-word, emoji-only | Submit `""`, `"     "`, `"hello"`, `"🚀 ✨ 🔥"`, then clear back to `""` | Inline `role="alert"` validation; clearing input clears stale error; no native alerts | Pass (`375x812` & desktop) |
+| Non-English & pasted HTML | Submit Tamil/Hindi/Arabic or `<script>alert(1)</script><b>Build a website</b>` | No XSS or crash; non-English shows `"No project details were found..."` notice; HTML escaped as text | Pass |
+| Acceptance test (Sample A) | Load Sample A (`"Build a modern website quickly."`) -> `Analyse request` | Website Confirmed (`"Build a modern website"`), `"modern"` & `"quickly"` Unclear, missing decisions listed, `"To be confirmed"` brief, scope questions first | Pass |
+| Sample B + `Try sample reply` + Conflicts | Load Sample B -> `Analyse request` -> `Add client reply` -> `Try sample reply` -> `Analyse reply` | No false `Logo` deliverable; `Contact` page captured; `local patients` confirmed; duplicate reply blocked; conflicts & proposals switch cleanly both ways (`Keep existing` ↔ `Use reply`, `Approve` ↔ `Reject`) | Pass |
+| Edit & Re-analyse after replies | Approve reply -> `Edit request` -> change `"5-page"` to `"6-page"` -> `Re-analyse` | Approved reply items & user edits preserved with zero duplicates; `What changed` summary shown; pending proposals refreshed | Pass |
+| Refresh persistence across tabs | Switch to `Brief`, reload browser | Restores directly onto `Brief` tab with edits, replies, and history intact | Pass |
+| Opt-in AI extraction | Click `Improve with AI` -> review consent box -> allow (static preview vs mocked `/api/extract`) | Without server key/endpoint shows friendly HTTP 404/503 alert leaving rules intact; valid responses gate through Evidence Lock | Pass (mocked API + static preview) |
+| Exports (Copy, `.md`, `.pdf`) | Click `Copy brief`, `Download brief (.md)`, `Download brief (.pdf)` | Clipboard shows `Copied`; Step 4 marks complete; `.md` and `.pdf` download as `briefready-brief-YYYY-MM-DD.*` with WinAnsi-safe `INR` / Unicode rendering | Pass |
+| Keyboard & responsive layout | `Tab` skip link, `ArrowRight` on tablist, dark mode, `375x812`, `1366x768`, `1920x1080` | Skip link focuses `#main-content`; `ArrowRight` switches tabs; all standalone tap targets `>= 40px`; `0` horizontal overflow; `0` console errors | Pass |
+| Start over reset | Click `Start over` -> `Yes, start over` -> reload | Clears input, replies, proposals, history, and AI suggestions cleanly | Pass |
 
 ---
 
-## Bugs Found & Fixed During Development
+## Bugs Found & Fixed
 
-1. **Nested highlight click retention (`OriginalPanel.tsx`)**: When clicking `"modern"` inside `"Build a modern website"` while `Website` was selected, selection stayed on `Website`. Fixed by sorting covering spans to prefer `unclear` / tightest inner span on click.
-2. **Negation trailing word (`extractor.ts`)**: `"No login needed"` captured `"No login"` instead of `"No login needed"`. Fixed prefix negation expansion to include trailing `needed` / `required`.
-3. **Header vs Main container mismatch (`Header.tsx`, `InputScreen.tsx`, `ReviewScreen.tsx`)**: Input used `max-w-4xl` while Header used `max-w-7xl`, causing asymmetric margins on wide screens. Unified both `<Header>` and `<main>` on `mx-auto w-full max-w-6xl`.
-4. **Reconciliation diff collapsing multiple features (`reconcile.ts`)**: `itemSignature` grouped items by `decisionKey`, collapsing multiple newly added features (`booking` and `analytics`) into a single diff entry and missing decision-level status transitions (`unclear -> confirmed`). Fixed signature to use category + normalized title for extracted items and added explicit `decisions` status diffing.
+| Bug Found | How Found | Fix | Commit |
+|---|---|---|---|
+| Nested highlight `"modern"` stayed locked on outer `"Build a modern website"` | Hostile browser click check | Sort covering slices to prefer `unclear` / tightest inner span | `4cc6168` |
+| `"No login needed"` captured `"No login"` | Hostile browser check on Sample D | Expand prefix negation to include trailing `needed` / `required` | `4cc6168` |
+| Header & main container width mismatch on wide screens | Visual inspection at `1366px` / `1920px` | Unify `<Header>` and `<main>` on `mx-auto w-full max-w-6xl` | `9e1bb9b` |
+| Re-analyse diff collapsed multiple features & skipped decision transitions | Round 3 unit test | Key extracted items by category + normalized title and diff `decisions` | `70f3616` |
+| `jsPDF` Helvetica garbled `₹50,000` (`¹50,000`), emoji (`Ø=Þ€`), and Tamil/Hindi/Arabic | Node PDF stream audit | Sanitize WinAnsi symbols (`₹` -> `INR `) and use browser `<canvas>` rendering for non-WinAnsi scripts/emojis | `dc6e22d` |
+| Reloading reset active Review tab; corrupted array entries in `localStorage` lacked element checks | Hostile browser reload & storage audit | Persist `activeTab` & `activeSourceId` and deep-sanitize every array in `loadDraft()` | `e1e64b2` |
+| Proposals/conflicts were irreversible; duplicate replies & double-clicks weren't guarded; repeated label in title | Hostile browser QA pass | Added `recomputeStateFromResolutions()`, reversible switch/reject/re-approve buttons, duplicate reply check, and 0-match notice | `1429505` |
+| Edit & Re-analyse wiped approved reply items and desynced Checklist/Questions | Hostile browser QA pass | Recompute merged state from re-analysed base + active proposals & valid AI suggestions | `ea07d57` |
+| Sample B emitted false `Logo` deliverable, dropped `Contact` after Oxford comma, missed `local patients`, and duplicated `Booking` | Hostile browser inspection of Sample B | Skip `existing logo`, fix Oxford-comma separator, expand audience/colour patterns, deduplicate positive features, add `FAQ section` | `39d76de` |
+| Tap targets `< 40px` on `375px` mobile; stale short-input error; unlabelled priority `<select>`; no tablist `Arrow` nav or skip link; low dark contrast | Hostile mobile & keyboard audit | Enforce `min-h-10` buttons, clear stale error on empty, add `aria-label` + skip link + `ArrowLeft`/`Right` nav, brighten dark text, complete Step 4 on export | `c02c3d9` |
+| Sample dropdown slightly left of card border at `375px`; pending conflict quote stayed stale after Edit & Re-analyse | Post-fix mobile & re-analyse re-check | Constrain menu width to `calc(100vw-4.5rem)` and refresh `proposals` against re-analysed base text | `502f6f4` |

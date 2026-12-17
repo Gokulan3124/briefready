@@ -62,6 +62,11 @@ npm run build
 npm run preview
 ```
 
+### Deploy on Vercel (with Optional `/api/extract`)
+1. Push your fork/repo to GitHub (`git push origin main`).
+2. Import the repository at https://vercel.com/new (Framework Preset: **Vite**, Build Command: `npm run build`, Output Directory: `dist` — pre-configured in `vercel.json`).
+3. *(Optional)* In Vercel **Project Settings → Environment Variables**, add `AI_API_KEY` (and optionally `AI_MODEL`, default `gemini-2.5-flash`) so **Improve with AI** works via `/api/extract`. Leave `AI_API_KEY` unset if you only want deterministic rules-based extraction.
+
 ---
 
 ## Environment Variables (Optional AI Extraction)
