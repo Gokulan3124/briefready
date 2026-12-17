@@ -523,6 +523,10 @@ describe('Improvement 3: Edit & Re-analyse Reconciliation + Markdown/PDF Exports
     const pdfRaw = pdf.output('datauristring');
     expect(pdfRaw).toContain('data:application/pdf');
     expect(pdf.getNumberOfPages()).toBeGreaterThanOrEqual(1);
+    // Regression check: WinAnsi fallback must convert ₹ cleanly to INR rather than garbling as ¹
+    const rawStream = pdf.output();
+    expect(rawStream).not.toContain('¹ 3 5 , 0 0 0');
+    expect(rawStream).toContain('INR 35,000');
   });
 });
 

@@ -159,13 +159,130 @@ export function buildMarkdownPackage(input: ExportPackageInput): string {
   return lines.join('\n').trim() + '\n';
 }
 
+function toWinAnsiSafeText(text: string): string {
+  return text
+    .replace(/₹/g, 'INR ')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[—–]/g, '-')
+    .replace(/•/g, '*')
+    .replace(/→/g, '->')
+    .replace(/…/g, '...')
+    // Replace any remaining non-WinAnsi/non-Latin-1 code points cleanly instead of garbling
+    .replace(/[^\x20-\x7E\xA0-\xFF\r\n]/g, '?')
+    .replace(/\?{2,}/g, '[non-Latin text]');
+}
+
+function hasNonLatinScriptOrEmoji(text: string): boolean {
+  const withoutSafeSymbols = text
+    .replace(/₹/g, 'INR ')
+    .replace(/[“”‘’—–•→…]/g, '-');
+  return /[^\x20-\x7E\xA0-\xFF\r\n]/.test(withoutSafeSymbols);
+}
+
+function renderCanvasPdf(markdown: string, doc: jsPDF): boolean {
+  if (typeof document === 'undefined') return false;
+  const testCanvas = document.createElement('canvas');
+  const testCtx = testCanvas.getContext?.('2d');
+  if (!testCtx) return false;
+
+  const pageWidthPt = doc.internal.pageSize.getWidth();
+  const pageHeightPt = doc.internal.pageSize.getHeight();
+  const scale = 2;
+  const widthPx = Math.round(pageWidthPt * scale);
+  const heightPx = Math.round(pageHeightPt * scale);
+  const margin = 44 * scale;
+  const maxWidth = widthPx - margin * 2;
+
+  const pages: HTMLCanvasElement[] = [];
+  const createPage = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = widthPx;
+    canvas.height = heightPx;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, widthPx, heightPx);
+    ctx.fillStyle = '#0f172a';
+    ctx.textBaseline = 'top';
+    pages.push(canvas);
+    return ctx;
+  };
+
+  let ctx = createPage();
+  let y = margin;
+
+  const nextLinePageIfNeeded = (lineH: number) => {
+    if (y + lineH > heightPx - margin) {
+      ctx = createPage();
+      y = margin;
+    }
+  };
+
+  const wrapAndDraw = (text: string, font: string, lineH: number) => {
+    ctx.font = font;
+    const words = text.split(' ');
+    let line = '';
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (ctx.measureText(candidate).width > maxWidth && line) {
+        nextLinePageIfNeeded(lineH);
+        ctx.fillText(line, margin, y);
+        y += lineH;
+        line = word;
+      } else {
+        line = candidate;
+      }
+    }
+    if (line) {
+      nextLinePageIfNeeded(lineH);
+      ctx.fillText(line, margin, y);
+      y += lineH;
+    }
+  };
+
+  for (const rawLine of markdown.split('\n')) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      y += 8 * scale;
+      continue;
+    }
+    if (trimmed.startsWith('# ')) {
+      wrapAndDraw(trimmed.slice(2), `700 ${16 * scale}px system-ui, sans-serif`, 22 * scale);
+      y += 4 * scale;
+    } else if (trimmed.startsWith('## ')) {
+      y += 4 * scale;
+      wrapAndDraw(trimmed.slice(3), `700 ${13 * scale}px system-ui, sans-serif`, 18 * scale);
+      y += 2 * scale;
+    } else if (trimmed.startsWith('### ')) {
+      wrapAndDraw(trimmed.slice(4), `700 ${11 * scale}px system-ui, sans-serif`, 15 * scale);
+    } else {
+      const cleanLine = trimmed.replace(/\*\*/g, '').replace(/`/g, '');
+      wrapAndDraw(cleanLine, `400 ${10 * scale}px system-ui, sans-serif`, 14 * scale);
+    }
+  }
+
+  pages.forEach((canvas, idx) => {
+    if (idx > 0) doc.addPage();
+    doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, pageWidthPt, pageHeightPt);
+  });
+
+  return true;
+}
+
 /**
  * Generates a clean multi-page PDF document in the browser using jsPDF,
  * containing the exact same evidence-verified package content.
+ * Uses browser canvas rendering when non-WinAnsi scripts/emojis are present,
+ * and sanitizes symbols (such as ₹ -> INR) in vector fallback so text never garbles.
  */
 export function buildPdfDocument(input: ExportPackageInput): jsPDF {
   const markdown = buildMarkdownPackage(input);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+
+  if (hasNonLatinScriptOrEmoji(markdown) && renderCanvasPdf(markdown, doc)) {
+    return doc;
+  }
+
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 44;
@@ -189,7 +306,7 @@ export function buildPdfDocument(input: ExportPackageInput): jsPDF {
     if (trimmed.startsWith('# ')) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(16);
-      const wrapped = doc.splitTextToSize(trimmed.slice(2), maxWidth) as string[];
+      const wrapped = doc.splitTextToSize(toWinAnsiSafeText(trimmed.slice(2)), maxWidth) as string[];
       for (const w of wrapped) {
         ensureSpace(22);
         doc.text(w, margin, y);
@@ -200,7 +317,7 @@ export function buildPdfDocument(input: ExportPackageInput): jsPDF {
       y += 4;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
-      const wrapped = doc.splitTextToSize(trimmed.slice(3), maxWidth) as string[];
+      const wrapped = doc.splitTextToSize(toWinAnsiSafeText(trimmed.slice(3)), maxWidth) as string[];
       for (const w of wrapped) {
         ensureSpace(18);
         doc.text(w, margin, y);
@@ -210,7 +327,7 @@ export function buildPdfDocument(input: ExportPackageInput): jsPDF {
     } else if (trimmed.startsWith('### ')) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(11);
-      const wrapped = doc.splitTextToSize(trimmed.slice(4), maxWidth) as string[];
+      const wrapped = doc.splitTextToSize(toWinAnsiSafeText(trimmed.slice(4)), maxWidth) as string[];
       for (const w of wrapped) {
         ensureSpace(15);
         doc.text(w, margin, y);
@@ -219,7 +336,7 @@ export function buildPdfDocument(input: ExportPackageInput): jsPDF {
     } else {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
-      const cleanLine = trimmed.replace(/\*\*/g, '').replace(/`/g, '');
+      const cleanLine = toWinAnsiSafeText(trimmed.replace(/\*\*/g, '').replace(/`/g, ''));
       const wrapped = doc.splitTextToSize(cleanLine, maxWidth) as string[];
       for (const w of wrapped) {
         ensureSpace(14);
