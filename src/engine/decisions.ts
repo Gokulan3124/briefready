@@ -45,7 +45,7 @@ function findDirectDecisionEvidence(original: string): Map<DecisionKey, DirectEv
   // Target Audience
   captureFirst(
     'target_audience',
-    /\b(?:target\s+audience\s+(?:is|are)\s+[^.!?\n]+|aimed\s+at\s+[^.,!?\n]+|geared\s+(?:towards|toward)\s+[^.,!?\n]+|(?:built|designed)\s+for\s+(?:local\s+customers|small\s+businesses?|students?|patients?|parents?|b2b\s+clients?|shoppers?|homeowners?|freelancers?|young\s+professionals?|teams?|clients?)[^.,!?\n]*|for\s+(?:local\s+customers|small\s+businesses?|students?|patients?|parents?|b2b\s+clients?|shoppers?|homeowners?|freelancers?|young\s+professionals?))\b/i,
+    /\b(?:target\s+audience\s+(?:is|are)\s+[^.!?\n]+|aimed\s+at\s+[^.,!?\n]+|geared\s+(?:towards|toward)\s+[^.,!?\n]+|(?:built|designed)\s+for\s+(?:(?:local|small|new|young|busy|enterprise|remote|online)\s+)?(?:customers?|small\s+businesses?|students?|patients?|parents?|families|b2b\s+clients?|clients?|shoppers?|homeowners?|freelancers?|professionals?|teams?)[^.,!?\n]*|for\s+(?:(?:local|small|new|young|busy|enterprise|remote|online)\s+)?(?:customers?|small\s+businesses?|students?|patients?|parents?|families|b2b\s+clients?|shoppers?|homeowners?|freelancers?|professionals?))\b/i,
     'confirmed',
     'Target audience explicitly identified.',
   );
@@ -53,7 +53,7 @@ function findDirectDecisionEvidence(original: string): Map<DecisionKey, DirectEv
   // Design & Branding (explicit guidelines / logo / colours / Figma)
   captureFirst(
     'design_branding',
-    /\b(?:brand\s+guidelines?|style\s+guide|have\s+(?:our|a)\s+logo(?:\s+and\s+(?:brand\s+)?colou?rs?)?|colou?r\s+palette|figma\s+(?:design|file|mockup)s?|match\s+our\s+existing\s+(?:site|brand)|use\s+our\s+(?:brand\s+)?colou?rs?)\b/i,
+    /\b(?:brand\s+guidelines?|style\s+guide|have\s+(?:our|a)\s+logo(?:\s+and\s+(?:brand\s+)?colou?rs?)?|colou?r\s+palette|figma\s+(?:design|file|mockup)s?|match\s+our\s+existing\s+(?:site|brand)|use\s+our\s+(?:brand\s+)?colou?rs?|(?:blue|red|green|black|white|navy|gold|purple|orange|teal|yellow|pink|grey|gray)\s+and\s+(?:blue|red|green|black|white|navy|gold|purple|orange|teal|yellow|pink|grey|gray))\b/i,
     'confirmed',
     'Client referenced concrete brand assets, colours, or design files.',
   );

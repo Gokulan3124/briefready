@@ -775,4 +775,27 @@ describe('Reliability: Storage corruption & Unicode/Emoji edge cases', () => {
     const propsB = analyseClientReply(reply, resB.items, resB.decisions, { request: sampleB.text });
     expect(propsB.proposals.filter((p) => p.kind === 'conflict').length).toBeGreaterThanOrEqual(4);
   });
+
+  it('correctly extracts Sample B without false Logo deliverable, captures Oxford-comma Contact page, local patients audience, and deduplicates Booking', () => {
+    const sampleB = SAMPLE_REQUESTS[1];
+    const res = analyzeRequest(sampleB.text);
+
+    // "our existing logo" must NOT become a new Logo deliverable
+    expect(res.items.some((i) => i.category === 'deliverables' && i.title === 'Logo')).toBe(false);
+    // Oxford comma page list includes Contact
+    const pagesItem = res.items.find(
+      (i) => i.category === 'constraints' && i.title.startsWith('Pages specified:'),
+    );
+    expect(pagesItem?.quote).toContain('Contact');
+    // "for local patients" confirms target_audience
+    expect(res.decisions.find((d) => d.key === 'target_audience')?.status).toBe('confirmed');
+    // Booking feature is deduplicated
+    expect(
+      res.items.filter((i) => i.category === 'features' && i.title === 'Booking / Scheduling'),
+    ).toHaveLength(1);
+    // Named FAQ section & explicit colour pair
+    const extra = analyzeRequest('Also include an FAQ section with blue and white theme.');
+    expect(extra.items.some((i) => i.title.includes('FAQ section'))).toBe(true);
+    expect(extra.decisions.find((d) => d.key === 'design_branding')?.status).toBe('confirmed');
+  });
 });

@@ -99,6 +99,7 @@ export function extractItems(original: string, segments: TextSegment[]): Item[] 
 
   const deliverableSpans: Array<{ start: number; end: number; key: string }> = [];
   const featureRecords: Array<{ key: string; label: string; isExclusion: boolean; quote: string; start: number; end: number }> = [];
+  const seenPositiveFeatureKeys = new Set<string>();
   const dateSpans: Array<{ start: number; end: number }> = [];
 
   // 1. Deliverables & Features (clause-scoped for accurate negation)
@@ -111,6 +112,14 @@ export function extractItems(original: string, segments: TextSegment[]): Item[] 
           // Skip generic "site" or "shop" if covered by a more specific deliverable span
           if (deliverableSpans.some((s) => overlaps(s.start, s.end, m.start, m.end))) {
             continue;
+          }
+
+          // Skip "our existing logo" / "already have a logo" so existing client assets aren't treated as a new deliverable
+          if (entry.key === 'logo') {
+            const preLogo = original.slice(Math.max(clause.start, m.start - 28), m.start);
+            if (/\b(?:existing|already\s+have|have\s+(?:our|a|the)|our\s+own|use\s+our)\s+(?:our\s+)?$/i.test(preLogo)) {
+              continue;
+            }
           }
 
           const neg = checkClauseNegation(original, clause.start, clause.end, m.start, m.end);
@@ -171,6 +180,13 @@ export function extractItems(original: string, segments: TextSegment[]): Item[] 
             start: neg.start,
             end: neg.end,
           });
+
+          if (!neg.negated && seenPositiveFeatureKeys.has(entry.key)) {
+            continue;
+          }
+          if (!neg.negated) {
+            seenPositiveFeatureKeys.add(entry.key);
+          }
 
           items.push({
             id: nextId('feat'),
@@ -406,10 +422,12 @@ export function extractItems(original: string, segments: TextSegment[]): Item[] 
       }
     }
 
-    // 2. Sentence-level page counts & named page lists (preserves comma-separated lists)
+    // 2. Sentence-level page counts & named page lists (preserves Oxford-comma lists)
     const pageCountRe = /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s*[-\s]?\s*pages?\b|\bsingle[\s-]page\b/gi;
     const namedPagesRe =
-      /\b(?:(?:home|about(?:\s+us)?|services?|products?|pricing|contact(?:\s+us)?|blog|shop|store|faq|testimonials?|gallery|team|portfolio|careers?)(?:\s*(?:,|and|&|\/)\s*(?:home|about(?:\s+us)?|services?|products?|pricing|contact(?:\s+us)?|blog|shop|store|faq|testimonials?|gallery|team|portfolio|careers?))+)(?:\s+pages?)?\b/gi;
+      /\b(?:(?:home|about(?:\s+us)?|services?|products?|pricing|contact(?:\s+us)?|blog|shop|store|faq|testimonials?|gallery|team|portfolio|careers?)(?:(?:\s*,\s*and\s+|\s*,\s*|\s+and\s+|\s*&\s*|\s*\/\s*)(?:home|about(?:\s+us)?|services?|products?|pricing|contact(?:\s+us)?|blog|shop|store|faq|testimonials?|gallery|team|portfolio|careers?))+)(?:\s+pages?)?\b/gi;
+    const singleSectionRe =
+      /\b(?:FAQ|pricing|blog|testimonials?|gallery|team|contact)\s+sections?\b/gi;
 
     const sentencePageSpans: Array<{ start: number; end: number }> = [];
     for (const m of collectMatches(namedPagesRe, seg.text, seg.start)) {
@@ -444,6 +462,23 @@ export function extractItems(original: string, segments: TextSegment[]): Item[] 
         decisionKey: 'pages_scope',
       });
     }
+
+    for (const m of collectMatches(singleSectionRe, seg.text, seg.start)) {
+      if (sentencePageSpans.some((s) => overlaps(s.start, s.end, m.start, m.end))) continue;
+      sentencePageSpans.push({ start: m.start, end: m.end });
+      items.push({
+        id: nextId('const'),
+        category: 'constraints',
+        status: 'confirmed',
+        title: `Section specified: ${m.quote}`,
+        quote: m.quote,
+        start: m.start,
+        end: m.end,
+        reason: 'Specific page section explicitly named in the request.',
+        source: 'request',
+        decisionKey: 'pages_scope',
+      });
+    }
   }
 
   // 3. Contradiction detection across the full original request
@@ -461,7 +496,7 @@ function detectContradictions(
   // Contradiction A: Single page ("one page" / "single page") vs multiple pages / named multi-pages
   const singlePageRe = /\b(?:one[\s-]?page(?:r)?|single[\s-]?page|1[\s-]?page)\b/gi;
   const multiPageRe =
-    /\b(?:(?:[2-9]\d*|two|three|four|five|six|seven|eight|nine|ten)\s*[-\s]?\s*pages?|multiple\s+pages|several\s+pages|(?:home|about|services?|products?|pricing|contact|blog|shop|store|faq|portfolio|team)\s*(?:,|and|&)\s*(?:home|about|services?|products?|pricing|contact|blog|shop|store|faq|portfolio|team)(?:\s+pages?)?)\b/gi;
+    /\b(?:(?:[2-9]\d*|two|three|four|five|six|seven|eight|nine|ten)\s*[-\s]?\s*pages?|multiple\s+pages|several\s+pages|(?:home|about|services?|products?|pricing|contact|blog|shop|store|faq|portfolio|team)(?:\s*,\s*and\s+|\s*,\s*|\s+and\s+|\s*&\s*)(?:home|about|services?|products?|pricing|contact|blog|shop|store|faq|portfolio|team)(?:\s+pages?)?)\b/gi;
 
   const singleMatches = collectMatches(singlePageRe, original, 0);
   const multiMatches = collectMatches(multiPageRe, original, 0);
